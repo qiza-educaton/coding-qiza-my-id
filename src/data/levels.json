@@ -1,0 +1,575 @@
+[
+  {
+    "id": 1,
+    "title": "Urutan Langkah Robot",
+    "subtitle": "Gerak Dasar & Pesan Teks",
+    "concept": "Urutan Instruksi (Sequence)",
+    "jenjangBadge": "SD & SMP",
+    "difficulty": "Pemula",
+    "gridCols": 8,
+    "gridRows": 5,
+    "startPos": { "x": 1, "y": 3 },
+    "startDir": 0,
+    "finishPos": { "x": 5, "y": 1 },
+    "obstacles": [
+      { "x": 1, "y": 1 },
+      { "x": 2, "y": 1 },
+      { "x": 3, "y": 2 },
+      { "x": 6, "y": 3 }
+    ],
+    "colorTiles": [],
+    "items": [],
+    "allowedCategories": ["gerak", "tampilan_suara"],
+    "allowedBlocks": ["maju", "putar_kanan", "putar_kiri", "katakan"],
+    "availableBlockLabels": ["Maju N langkah", "Belok Kanan/Kiri", "Ucapkan Teks"],
+    "starterBlocks": [
+      { "id": "l1_b1", "type": "maju", "params": { "steps": 4 } },
+      { "id": "l1_b2", "type": "putar_kiri", "params": { "deg": 90 } }
+    ],
+    "goalDescription": "Gerakkan karakter dari titik awal menuju bendera finish melewati jalur lurus & belokan sederhana tanpa menabrak rintangan, lalu tampilkan pesan \"Sampai!\".",
+    "successCriteriaSummary": [
+      "Karakter mencapai Bendera Finish (5, 1)",
+      "Tidak menabrak rintangan atau keluar arena",
+      "Menampilkan pesan teks \"Sampai!\""
+    ],
+    "hint": "Robot sudah maju 4 langkah ke (5, 3) lalu belok kiri menghadap ke atas. Tambahkan blok [Maju 2 langkah] menuju bendera (5, 1), lalu pasang blok [Ucapkan \"Sampai!\"]!",
+    "goals": {
+      "reachFinish": true,
+      "requireSayText": "Sampai!",
+      "maxBlocksForThreeStars": 5
+    }
+  },
+  {
+    "id": 2,
+    "title": "Perulangan (Loop) Pintar",
+    "subtitle": "Jalur Tangga dengan Ulangi",
+    "concept": "Perulangan (Loop)",
+    "jenjangBadge": "SD & SMP",
+    "difficulty": "Pemula",
+    "gridCols": 7,
+    "gridRows": 6,
+    "startPos": { "x": 1, "y": 4 },
+    "startDir": 0,
+    "finishPos": { "x": 4, "y": 1 },
+    "obstacles": [
+      { "x": 1, "y": 3 },
+      { "x": 2, "y": 2 },
+      { "x": 3, "y": 1 },
+      { "x": 3, "y": 4 },
+      { "x": 4, "y": 3 }
+    ],
+    "colorTiles": [],
+    "items": [
+      { "id": "l2_t1", "kind": "star", "x": 2, "y": 3 },
+      { "id": "l2_t2", "kind": "star", "x": 3, "y": 2 }
+    ],
+    "allowedCategories": ["gerak", "kontrol"],
+    "allowedBlocks": ["ulangi", "maju", "putar_kanan", "putar_kiri"],
+    "availableBlockLabels": ["Ulangi N kali", "Maju N langkah", "Belok Kanan/Kiri"],
+    "starterBlocks": [
+      {
+        "id": "l2_b1",
+        "type": "ulangi",
+        "params": { "times": 3 },
+        "children": [
+          { "id": "l2_b2", "type": "maju", "params": { "steps": 1 } },
+          { "id": "l2_b3", "type": "putar_kiri", "params": { "deg": 90 } },
+          { "id": "l2_b4", "type": "maju", "params": { "steps": 1 } }
+        ]
+      }
+    ],
+    "goalDescription": "Selesaikan jalur tangga berulang menggunakan blok [Ulangi N kali] (bukan menumpuk blok gerak secara manual) untuk mencapai bendera finish.",
+    "successCriteriaSummary": [
+      "Menggunakan blok [Ulangi N kali]",
+      "Mengambil seluruh bintang di jalur tangga",
+      "Mencapai Bendera Finish (4, 1) dengan susunan blok ringkas"
+    ],
+    "hint": "Di dalam [Ulangi 3 kali], pola satu anak tangga adalah: Maju 1 -> Belok Kiri 90° -> Maju 1 -> Belok Kanan 90°. Tambahkan [Belok Kanan 90°] di dalam wadah Ulangi!",
+    "goals": {
+      "reachFinish": true,
+      "requireAllItems": true,
+      "requireLoop": true,
+      "maxBlocksForThreeStars": 6
+    }
+  },
+  {
+    "id": 3,
+    "title": "Pola Persegi & Jejak Gerak",
+    "subtitle": "Lintasan 4 Sisi dengan Jeda Sudut",
+    "concept": "Pola Geometri & Pewaktuan",
+    "jenjangBadge": "SD & SMP",
+    "difficulty": "Pemula",
+    "gridCols": 7,
+    "gridRows": 6,
+    "startPos": { "x": 1, "y": 1 },
+    "startDir": 0,
+    "finishPos": { "x": 1, "y": 1 },
+    "obstacles": [
+      { "x": 2, "y": 2 },
+      { "x": 3, "y": 2 },
+      { "x": 2, "y": 3 },
+      { "x": 3, "y": 3 }
+    ],
+    "colorTiles": [],
+    "items": [
+      { "id": "l3_s1", "kind": "spotlight", "x": 4, "y": 1, "label": "Sudut 1" },
+      { "id": "l3_s2", "kind": "spotlight", "x": 4, "y": 4, "label": "Sudut 2" },
+      { "id": "l3_s3", "kind": "spotlight", "x": 1, "y": 4, "label": "Sudut 3" }
+    ],
+    "allowedCategories": ["gerak", "kontrol"],
+    "allowedBlocks": ["ulangi", "maju", "putar_kanan", "putar_kiri", "tunggu"],
+    "availableBlockLabels": ["Ulangi N kali", "Maju N langkah", "Belok 90 derajat", "Tunggu N detik"],
+    "starterBlocks": [
+      {
+        "id": "l3_b1",
+        "type": "ulangi",
+        "params": { "times": 4 },
+        "children": [
+          { "id": "l3_b2", "type": "maju", "params": { "steps": 3 } },
+          { "id": "l3_b3", "type": "putar_kanan", "params": { "deg": 90 } }
+        ]
+      }
+    ],
+    "goalDescription": "Arahkan karakter menelusuri lintasan berbentuk persegi (4 sisi) hingga kembali ke titik awal (1, 1) dengan jeda singkat di tiap sudut.",
+    "successCriteriaSummary": [
+      "Menggunakan blok [Ulangi 4 kali]",
+      "Menyentuh ketiga sudut persegi dan kembali ke titik awal (1, 1)",
+      "Memberi jeda [Tunggu] minimal 4 kali (di setiap sudut)"
+    ],
+    "hint": "Persegi memiliki 4 sisi yang sama panjang (3 langkah). Tambahkan blok [Tunggu 0.5 detik] di dalam [Ulangi 4 kali] setelah Belok Kanan 90°!",
+    "goals": {
+      "returnToStart": true,
+      "minTrailSteps": 12,
+      "requireLoop": true,
+      "requireWait": true,
+      "minWaits": 4,
+      "maxBlocksForThreeStars": 5
+    }
+  },
+  {
+    "id": 4,
+    "title": "Deteksi Warna & Kondisi Jika-Maka",
+    "subtitle": "Sensor Petak Warna di Jalur",
+    "concept": "Kondisi Warna (If-Touching Color)",
+    "jenjangBadge": "SD & SMP",
+    "difficulty": "Menengah",
+    "gridCols": 8,
+    "gridRows": 5,
+    "startPos": { "x": 1, "y": 1 },
+    "startDir": 0,
+    "finishPos": { "x": 6, "y": 3 },
+    "obstacles": [
+      { "x": 5, "y": 1 },
+      { "x": 4, "y": 4 },
+      { "x": 2, "y": 3 }
+    ],
+    "colorTiles": [
+      { "x": 4, "y": 1, "color": "kuning", "label": "Kuning" },
+      { "x": 4, "y": 3, "color": "merah", "label": "Merah" }
+    ],
+    "items": [],
+    "allowedCategories": ["gerak", "tampilan_suara", "kontrol"],
+    "allowedBlocks": ["jika_warna", "maju", "putar_kanan", "putar_kiri", "katakan"],
+    "availableBlockLabels": ["Jika menyentuh warna X maka ...", "Maju N langkah", "Belok Kanan/Kiri", "Ucapkan Teks"],
+    "starterBlocks": [
+      { "id": "l4_b1", "type": "maju", "params": { "steps": 3 } },
+      {
+        "id": "l4_b2",
+        "type": "jika_warna",
+        "params": { "color": "kuning" },
+        "children": [
+          { "id": "l4_b3", "type": "putar_kanan", "params": { "deg": 90 } }
+        ]
+      },
+      { "id": "l4_b4", "type": "maju", "params": { "steps": 2 } }
+    ],
+    "goalDescription": "Gerakkan karakter melewati petak warna Kuning dan Merah; gunakan blok [Jika menyentuh warna ...] agar karakter berbelok atau memberi peringatan sebelum keluar jalur.",
+    "successCriteriaSummary": [
+      "Menggunakan blok [Jika menyentuh warna ...]",
+      "Menampilkan pesan peringatan dengan [Ucapkan Teks]",
+      "Mencapai Bendera Finish (6, 3) tanpa menabrak batu"
+    ],
+    "hint": "Setelah maju 2 langkah ke petak Merah (4, 3), tambahkan blok [Jika menyentuh warna Merah maka] berisi: Ucapkan \"Belok Kiri!\" dan [Belok Kiri 90°], lalu [Maju 2 langkah] ke Finish!",
+    "goals": {
+      "reachFinish": true,
+      "requireColorCondition": true,
+      "requireAnySay": true,
+      "maxBlocksForThreeStars": 9
+    }
+  },
+  {
+    "id": 5,
+    "title": "Menghindari Rintangan dengan Kondisi",
+    "subtitle": "Percabangan Jika-Maka-Sebaliknya",
+    "concept": "Percabangan Ganda (If-Else)",
+    "jenjangBadge": "Milestone 1",
+    "difficulty": "Menengah",
+    "isMilestone": true,
+    "milestoneLabel": "Siap Coba Scratch Dasar!",
+    "gridCols": 8,
+    "gridRows": 6,
+    "startPos": { "x": 1, "y": 1 },
+    "startDir": 0,
+    "finishPos": { "x": 4, "y": 4 },
+    "obstacles": [
+      { "x": 6, "y": 1 },
+      { "x": 5, "y": 5 },
+      { "x": 3, "y": 3 }
+    ],
+    "colorTiles": [],
+    "items": [
+      { "id": "l5_s1", "kind": "star", "x": 5, "y": 1 },
+      { "id": "l5_s2", "kind": "star", "x": 5, "y": 3 }
+    ],
+    "allowedCategories": ["gerak", "kontrol"],
+    "allowedBlocks": ["jika_maka_sebaliknya", "ulangi", "maju", "putar_kanan", "putar_kiri"],
+    "availableBlockLabels": ["Jika menyentuh rintangan maka ... Sebaliknya ...", "Ulangi N kali", "Maju N langkah", "Belok Kanan/Kiri"],
+    "starterBlocks": [
+      {
+        "id": "l5_b1",
+        "type": "ulangi",
+        "params": { "times": 10 },
+        "children": [
+          {
+            "id": "l5_b2",
+            "type": "jika_maka_sebaliknya",
+            "params": { "condition": "ada_rintangan_depan" },
+            "children": [
+              { "id": "l5_b3", "type": "putar_kanan", "params": { "deg": 90 } }
+            ],
+            "elseChildren": []
+          }
+        ]
+      }
+    ],
+    "goalDescription": "Lewati jalur berbatu menggunakan percabangan [Jika ada rintangan di depan maka ... Sebaliknya ...] di dalam perulangan agar karakter tetap aman menuju tujuan.",
+    "successCriteriaSummary": [
+      "Menggunakan blok [Ulangi N kali] dan [Jika ... Maka ... Sebaliknya ...]",
+      "Mengumpulkan semua bintang tanpa menabrak rintangan",
+      "Mencapai Bendera Finish (4, 4)"
+    ],
+    "hint": "Pada bagian [Sebaliknya] di dalam blok Jika-Maka-Sebaliknya, masukkan [Maju 1 langkah]. Jadi jika di depan ada batu robot berbelok kanan, jika aman robot maju!",
+    "goals": {
+      "reachFinish": true,
+      "requireAllItems": true,
+      "requireLoop": true,
+      "requireIfElse": true,
+      "maxBlocksForThreeStars": 6
+    }
+  },
+  {
+    "id": 6,
+    "title": "Mengumpulkan Koin & Variabel Skor",
+    "subtitle": "Menghitung Skor dengan Variabel",
+    "concept": "Variabel & Pencacah (Counter)",
+    "jenjangBadge": "SD & SMP",
+    "difficulty": "Menengah",
+    "gridCols": 8,
+    "gridRows": 5,
+    "startPos": { "x": 0, "y": 2 },
+    "startDir": 0,
+    "finishPos": { "x": 6, "y": 4 },
+    "obstacles": [
+      { "x": 7, "y": 2 },
+      { "x": 3, "y": 4 }
+    ],
+    "colorTiles": [],
+    "items": [
+      { "id": "l6_c1", "kind": "coin", "x": 2, "y": 2 },
+      { "id": "l6_c2", "kind": "coin", "x": 4, "y": 2 },
+      { "id": "l6_c3", "kind": "coin", "x": 6, "y": 2 }
+    ],
+    "allowedCategories": ["gerak", "kontrol", "variabel"],
+    "allowedBlocks": ["atur_variabel", "ubah_variabel", "ulangi", "maju", "putar_kanan", "putar_kiri"],
+    "availableBlockLabels": ["Set Skor ke 0", "Ubah Skor sebesar +N", "Ulangi N kali", "Maju N langkah", "Belok Kanan/Kiri"],
+    "starterBlocks": [
+      { "id": "l6_b1", "type": "atur_variabel", "params": { "name": "skor", "value": 0 } },
+      {
+        "id": "l6_b2",
+        "type": "ulangi",
+        "params": { "times": 3 },
+        "children": [
+          { "id": "l6_b3", "type": "maju", "params": { "steps": 2 } },
+          { "id": "l6_b4", "type": "ubah_variabel", "params": { "name": "skor", "delta": 1 } }
+        ]
+      }
+    ],
+    "goalDescription": "Kumpulkan minimal 3 koin di atas stage sehingga nilai variabel Skor bertambah sesuai jumlah koin yang diambil sebelum sampai ke garis finish.",
+    "successCriteriaSummary": [
+      "Mengatur variabel skor ke 0 di awal program",
+      "Mengumpulkan minimal 3 koin emas di stage",
+      "Variabel skor bernilai sama dengan jumlah koin (>= 3) dan sampai di Finish (6, 4)"
+    ],
+    "hint": "Skor sudah bertambah menjadi 3 saat loop selesai di (6, 2)! Tambahkan [Belok Kanan 90°] lalu [Maju 2 langkah] setelah blok Ulangi untuk masuk ke Finish (6, 4).",
+    "goals": {
+      "reachFinish": true,
+      "minCoins": 3,
+      "requireLoop": true,
+      "requireVariable": { "name": "skor", "minValue": 3 },
+      "maxBlocksForThreeStars": 8
+    }
+  },
+  {
+    "id": 7,
+    "title": "Hitung Mundur & Variabel Timer",
+    "subtitle": "Berpacu dengan Waktu",
+    "concept": "Timer & Kondisi Variabel",
+    "jenjangBadge": "SD & SMP",
+    "difficulty": "Menengah",
+    "gridCols": 7,
+    "gridRows": 5,
+    "startPos": { "x": 1, "y": 2 },
+    "startDir": 0,
+    "finishPos": { "x": 5, "y": 2 },
+    "obstacles": [
+      { "x": 3, "y": 0 },
+      { "x": 3, "y": 4 }
+    ],
+    "colorTiles": [],
+    "items": [
+      { "id": "l7_t1", "kind": "target", "x": 4, "y": 2, "label": "Target" }
+    ],
+    "allowedCategories": ["gerak", "tampilan_suara", "kontrol", "variabel"],
+    "allowedBlocks": ["atur_variabel", "ubah_variabel", "tunggu", "ulangi", "jika_maka", "jika_maka_sebaliknya", "maju", "putar_kanan", "putar_kiri", "katakan"],
+    "availableBlockLabels": ["Set Waktu ke N", "Ubah Waktu sebesar -1", "Tunggu 1 detik", "Ulangi N kali", "Jika Waktu = 0 maka ..."],
+    "starterBlocks": [
+      { "id": "l7_b1", "type": "atur_variabel", "params": { "name": "waktu", "value": 5 } },
+      {
+        "id": "l7_b2",
+        "type": "ulangi",
+        "params": { "times": 4 },
+        "children": [
+          { "id": "l7_b3", "type": "maju", "params": { "steps": 1 } },
+          { "id": "l7_b4", "type": "ubah_variabel", "params": { "name": "waktu", "delta": -1 } },
+          { "id": "l7_b5", "type": "tunggu", "params": { "sec": 1 } }
+        ]
+      }
+    ],
+    "goalDescription": "Selesaikan misi mengambil objek target sebelum hitungan mundur waktu habis, dan tampilkan status menang/gagal berdasarkan nilai variabel waktu.",
+    "successCriteriaSummary": [
+      "Mengatur variabel waktu dan menguranginya (-1) dengan jeda [Tunggu]",
+      "Mengambil objek Target dan sampai ke Finish saat waktu > 0",
+      "Mengecek kondisi variabel waktu dan mengucapkan status menang/gagal"
+    ],
+    "hint": "Setelah loop 4 kali selesai (waktu tersisa 1), tambahkan [Jika Waktu = 0 maka Ucapkan \"Gagal!\" Sebaliknya Ucapkan \"Menang!\"] (atau pakai blok Jika Waktu = 0 + Ucapkan \"Menang!\").",
+    "goals": {
+      "reachFinish": true,
+      "minTargets": 1,
+      "requireTimerSetup": true,
+      "requireTimerCheck": true,
+      "requireWait": true,
+      "requireAnySay": true,
+      "maxBlocksForThreeStars": 10
+    }
+  },
+  {
+    "id": 8,
+    "title": "Mini-Game Tangkap Target",
+    "subtitle": "Berpindah ke Koordinat Target",
+    "concept": "Koordinat (X, Y) & Interaksi Objek",
+    "jenjangBadge": "SMP & SD Mahir",
+    "difficulty": "Tantangan",
+    "gridCols": 7,
+    "gridRows": 6,
+    "startPos": { "x": 0, "y": 0 },
+    "startDir": 0,
+    "finishPos": null,
+    "obstacles": [],
+    "colorTiles": [],
+    "items": [
+      { "id": "l8_t1", "kind": "target", "x": 2, "y": 1, "label": "T1 (2,1)" },
+      { "id": "l8_t2", "kind": "target", "x": 5, "y": 2, "label": "T2 (5,2)" },
+      { "id": "l8_t3", "kind": "target", "x": 3, "y": 4, "label": "T3 (3,4)" }
+    ],
+    "allowedCategories": ["gerak", "kontrol", "variabel"],
+    "allowedBlocks": ["atur_variabel", "ubah_variabel", "jika_maka", "ulangi", "ke_posisi", "tunggu"],
+    "availableBlockLabels": ["Set Skor ke 0", "Ubah Skor sebesar +N", "Jika menyentuh target maka ...", "Ulangi N kali", "Gerak ke posisi X,Y", "Tunggu N detik"],
+    "starterBlocks": [
+      { "id": "l8_b1", "type": "atur_variabel", "params": { "name": "skor", "value": 0 } },
+      { "id": "l8_b2", "type": "ke_posisi", "params": { "x": 2, "y": 1 } },
+      {
+        "id": "l8_b3",
+        "type": "jika_maka",
+        "params": { "condition": "menyentuh_target" },
+        "children": [
+          { "id": "l8_b4", "type": "ubah_variabel", "params": { "name": "skor", "delta": 10 } }
+        ]
+      },
+      { "id": "l8_b5", "type": "tunggu", "params": { "sec": 0.5 } }
+    ],
+    "goalDescription": "Gerakkan karakter ke 3 posisi target di stage (2,1), (5,2), dan (3,4) menggunakan blok [Gerak ke posisi X,Y] untuk mengumpulkan target dan mencapai skor minimal 30.",
+    "successCriteriaSummary": [
+      "Menggunakan [Gerak ke posisi X,Y] dan pengecekan [Jika menyentuh target]",
+      "Mengumpulkan ketiga target di panggung (3/3)",
+      "Mencapai variabel skor minimal 30"
+    ],
+    "hint": "Lanjutkan pola untuk target kedua di x: 5 y: 2 dan target ketiga di x: 3 y: 4! Setiap kali sampai di target, cek [Jika menyentuh target maka Ubah skor sebesar 10] dan beri [Tunggu 0.5 detik].",
+    "goals": {
+      "minTargets": 3,
+      "requireTeleport": true,
+      "requireCondition": true,
+      "requireVariable": { "name": "skor", "minValue": 30 },
+      "maxBlocksForThreeStars": 12
+    }
+  },
+  {
+    "id": 9,
+    "title": "Logika Gabungan",
+    "subtitle": "Loop + Kondisi + Variabel Skor",
+    "concept": "Integrasi Algoritma",
+    "jenjangBadge": "SMP & SD Mahir",
+    "difficulty": "Tantangan",
+    "gridCols": 8,
+    "gridRows": 6,
+    "startPos": { "x": 1, "y": 1 },
+    "startDir": 0,
+    "finishPos": { "x": 2, "y": 4 },
+    "obstacles": [
+      { "x": 2, "y": 2 },
+      { "x": 3, "y": 2 },
+      { "x": 4, "y": 2 },
+      { "x": 2, "y": 3 },
+      { "x": 3, "y": 3 },
+      { "x": 4, "y": 3 },
+      { "x": 6, "y": 1 },
+      { "x": 5, "y": 5 }
+    ],
+    "colorTiles": [
+      { "x": 5, "y": 1, "color": "kuning", "label": "Belok" },
+      { "x": 5, "y": 4, "color": "kuning", "label": "Belok" }
+    ],
+    "items": [
+      { "id": "l9_c1", "kind": "coin", "x": 3, "y": 1 },
+      { "id": "l9_c2", "kind": "coin", "x": 5, "y": 2 },
+      { "id": "l9_c3", "kind": "coin", "x": 3, "y": 4 }
+    ],
+    "allowedCategories": ["gerak", "tampilan_suara", "kontrol", "variabel"],
+    "allowedBlocks": ["maju", "putar_kanan", "putar_kiri", "ulangi", "jika_maka", "jika_maka_sebaliknya", "jika_warna", "atur_variabel", "ubah_variabel", "katakan"],
+    "availableBlockLabels": ["Blok Gerak", "Ulangi N kali", "Jika ... maka ...", "Set/Ubah Skor", "Ucapkan Teks"],
+    "starterBlocks": [
+      { "id": "l9_b1", "type": "atur_variabel", "params": { "name": "skor", "value": 0 } },
+      {
+        "id": "l9_b2",
+        "type": "ulangi",
+        "params": { "times": 10 },
+        "children": [
+          {
+            "id": "l9_b3",
+            "type": "jika_maka",
+            "params": { "condition": "menyentuh_koin" },
+            "children": [
+              { "id": "l9_b4", "type": "ubah_variabel", "params": { "name": "skor", "delta": 1 } }
+            ]
+          },
+          {
+            "id": "l9_b5",
+            "type": "jika_warna",
+            "params": { "color": "kuning" },
+            "children": [
+              { "id": "l9_b6", "type": "putar_kanan", "params": { "deg": 90 } }
+            ]
+          },
+          { "id": "l9_b7", "type": "maju", "params": { "steps": 1 } }
+        ]
+      }
+    ],
+    "goalDescription": "Gabungkan perulangan, pengecekan kondisi koin & petak warna Kuning, pembaruan variabel skor, serta pesan akhir dalam satu rangkaian skrip yang rapi.",
+    "successCriteriaSummary": [
+      "Menggunakan [Ulangi N kali], kondisi [Jika ...], dan variabel skor",
+      "Mengumpulkan 3 koin emas (skor >= 3)",
+      "Mencapai Bendera Finish (2, 4) dan menampilkan pesan akhir dengan [Ucapkan Teks]"
+    ],
+    "hint": "Rangkaian loop sudah mengitari pulau dan mengambil 3 koin hingga berhenti tepat di Finish (2, 4)! Tambahkan blok [Ucapkan \"Misi Selesai!\"] di bawah blok Ulangi.",
+    "goals": {
+      "reachFinish": true,
+      "minCoins": 3,
+      "requireLoop": true,
+      "requireCondition": true,
+      "requireVariable": { "name": "skor", "minValue": 3 },
+      "requireAnySay": true,
+      "maxBlocksForThreeStars": 10
+    }
+  },
+  {
+    "id": 10,
+    "title": "Proyek Mini Interaktif & Milestone ke Scratch",
+    "subtitle": "Ujian Akhir Fase 1 (Level 1–10)",
+    "concept": "Proyek Mini Terpadu",
+    "jenjangBadge": "Milestone Utama",
+    "difficulty": "Tantangan",
+    "isMilestone": true,
+    "milestoneLabel": "Lulus Fase 1! Buka Panduan ke Scratch",
+    "badgeTitle": "Lencana Kelulusan Fase 1: Master Blok QIZA",
+    "gridCols": 8,
+    "gridRows": 6,
+    "startPos": { "x": 0, "y": 5 },
+    "startDir": 0,
+    "finishPos": { "x": 7, "y": 0 },
+    "obstacles": [
+      { "x": 4, "y": 5 },
+      { "x": 3, "y": 1 },
+      { "x": 1, "y": 3 },
+      { "x": 2, "y": 3 },
+      { "x": 4, "y": 4 },
+      { "x": 5, "y": 4 },
+      { "x": 5, "y": 0 },
+      { "x": 6, "y": 1 }
+    ],
+    "colorTiles": [
+      { "x": 3, "y": 5, "color": "hijau", "label": "Kiri" },
+      { "x": 3, "y": 2, "color": "kuning", "label": "Kanan" },
+      { "x": 7, "y": 2, "color": "biru", "label": "Kiri" }
+    ],
+    "items": [
+      { "id": "l10_c1", "kind": "coin", "x": 2, "y": 5 },
+      { "id": "l10_c2", "kind": "coin", "x": 3, "y": 3 },
+      { "id": "l10_c3", "kind": "coin", "x": 5, "y": 2 }
+    ],
+    "allowedCategories": ["gerak", "tampilan_suara", "kontrol", "variabel"],
+    "availableBlockLabels": ["Seluruh blok inti Level 1–9 (Gerak, Tampilan/Suara, Kontrol, Variabel Skor/Waktu)"],
+    "starterBlocks": [
+      { "id": "l10_b1", "type": "atur_variabel", "params": { "name": "skor", "value": 0 } },
+      {
+        "id": "l10_b2",
+        "type": "ulangi",
+        "params": { "times": 12 },
+        "children": [
+          {
+            "id": "l10_b3",
+            "type": "jika_maka",
+            "params": { "condition": "menyentuh_koin" },
+            "children": [
+              { "id": "l10_b4", "type": "ubah_variabel", "params": { "name": "skor", "delta": 1 } },
+              { "id": "l10_b5", "type": "mainkan_suara", "params": { "sound": "koin" } }
+            ]
+          },
+          {
+            "id": "l10_b6",
+            "type": "jika_warna",
+            "params": { "color": "hijau" },
+            "children": [
+              { "id": "l10_b7", "type": "putar_kiri", "params": { "deg": 90 } }
+            ]
+          }
+        ]
+      }
+    ],
+    "goalDescription": "Bangun skrip proyek akhir Level 10: navigasi labirin menggunakan perulangan, kondisi warna/rintangan, kumpulkan koin ke variabel skor, ganti kostum/suara, dan ucapkan pesan akhir di Finish!",
+    "successCriteriaSummary": [
+      "Mencapai Bendera Finish (7, 0) tanpa menabrak rintangan",
+      "Mengumpulkan 3 koin emas dan memperbarui variabel skor (>= 3)",
+      "Menggunakan perulangan [Ulangi] serta kondisi [Jika ...]",
+      "Menampilkan pesan akhir dengan [Ucapkan Teks]"
+    ],
+    "hint": "Total langkah dari (0,5) ke (7,0) adalah 12 langkah: 3 kanan (petak Hijau -> belok kiri), 3 atas (petak Kuning -> belok kanan), 4 kanan (petak Biru -> belok kiri), 2 atas! Tambahkan kondisi untuk warna Kuning & Biru lalu [Maju 1] di akhir loop, serta [Ganti kostum Juara] & [Ucapkan \"Juara Fase 1!\"] setelah loop!",
+    "goals": {
+      "reachFinish": true,
+      "minCoins": 3,
+      "requireLoop": true,
+      "requireCondition": true,
+      "requireVariable": { "name": "skor", "minValue": 3 },
+      "requireAnySay": true,
+      "maxBlocksForThreeStars": 16
+    }
+  }
+]
