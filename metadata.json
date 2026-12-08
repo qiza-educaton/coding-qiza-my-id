@@ -1,0 +1,6 @@
+{
+  "name": "QIZA Coding Blok Visual",
+  "description": "Mini-app coding blok visual bergaya Scratch untuk siswa SD & SMP di ekosistem QIZA Education (coding.qiza.my.id).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

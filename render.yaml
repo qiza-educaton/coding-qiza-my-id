@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: qiza-coding-blok-visual
+    runtime: node
+    region: singapore
+    plan: starter
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: QIZA_PORTAL_URL
+        value: "https://qiza.my.id"
+      - key: APP_URL
+        value: "https://coding.qiza.my.id"
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
