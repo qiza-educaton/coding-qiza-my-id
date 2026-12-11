@@ -1,4 +1,4 @@
-import { BookOpen, Compass, ExternalLink, HelpCircle, Layers, LogOut } from 'lucide-react';
+import { BookOpen, Compass, HelpCircle, Layers, School } from 'lucide-react';
 import type { StudentProfile } from '../types/blocks';
 
 interface HeaderBarProps {
@@ -7,11 +7,11 @@ interface HeaderBarProps {
   currentLevelId: number;
   currentMissionNumber: number;
   completedCount: number;
+  portalUrl?: string;
   onOpenCatalog: () => void;
   onOpenScratchBridge: () => void;
   onOpenTutorial: () => void;
   onOpenAuthModal: () => void;
-  onLogout: () => void;
 }
 
 export function HeaderBar({
@@ -20,12 +20,14 @@ export function HeaderBar({
   currentLevelId,
   currentMissionNumber,
   completedCount,
+  portalUrl = 'https://qiza.my.id',
   onOpenCatalog,
   onOpenScratchBridge,
   onOpenTutorial,
   onOpenAuthModal,
-  onLogout,
 }: HeaderBarProps) {
+  const isFramed = typeof window !== 'undefined' && window.self !== window.top;
+
   return (
     <header className="bg-white border-b border-slate-200 px-4 lg:px-6 h-14 flex items-center justify-between gap-6 shrink-0">
       {/* Zone 1: Brand */}
@@ -105,26 +107,15 @@ export function HeaderBar({
         </button>
 
         {student ? (
-          <>
-            <a
-              href="https://qiza.my.id"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#1E73BE] rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0"
-            >
-              <span>Portal</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-            <button
-              type="button"
-              onClick={onLogout}
-              title="Keluar"
-              className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer shrink-0"
-              aria-label="Keluar"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </>
+          <a
+            href={portalUrl}
+            target={isFramed ? '_blank' : undefined}
+            rel={isFramed ? 'noopener noreferrer' : undefined}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#1E73BE] rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0"
+          >
+            <School className="w-3.5 h-3.5" />
+            <span>Ke Ruang Kelas</span>
+          </a>
         ) : (
           <button
             type="button"

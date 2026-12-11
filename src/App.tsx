@@ -862,18 +862,6 @@ export default function App() {
     setLogs((prev) => [...prev, 'Eksekusi dihentikan.']);
   };
 
-  const handleLogout = async () => {
-    handleStop();
-    await fetch('/api/logout', {
-      method: 'POST',
-      headers: { 'X-Requested-With': 'QizaCodingClient' },
-    }).catch(() => {});
-    setStudent(null);
-    setSessionToken(null);
-    setProgress(null);
-    setSsoError(undefined);
-  };
-
   if (authLoading) {
     return (
       <div className="min-h-screen bg-[#F7F9FC] flex items-center justify-center p-6">
@@ -926,6 +914,7 @@ export default function App() {
         currentLevelId={currentLevel.id}
         currentMissionNumber={currentMissionNumber}
         completedCount={progress?.completedLevels.length ?? 0}
+        portalUrl={portalUrl}
         onOpenCatalog={() => setShowCatalog(true)}
         onOpenScratchBridge={() => setShowScratchBridge(true)}
         onOpenTutorial={() => {
@@ -934,7 +923,6 @@ export default function App() {
           setShowTutorial(true);
         }}
         onOpenAuthModal={() => setStudent(null)}
-        onLogout={handleLogout}
       />
 
       {/* 3-Panel Scratch Workspace */}
