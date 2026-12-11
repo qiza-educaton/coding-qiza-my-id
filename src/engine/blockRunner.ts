@@ -201,6 +201,7 @@ const BLOCK_EXECUTORS: Partial<Record<BlockType, BlockExecutor>> = {
       ctx.state.x = nx;
       ctx.state.y = ny;
       ctx.state.trail = [...ctx.state.trail, { x: nx, y: ny }];
+      playBlockSound('langkah', ctx.muted);
       collectTileInteractions(ctx);
       ctx.callbacks.onStateChange({ ...ctx.state });
       await sleep(220, ctx.isCancelled);
@@ -212,6 +213,7 @@ const BLOCK_EXECUTORS: Partial<Record<BlockType, BlockExecutor>> = {
     const normalized = Number.isFinite(deg) ? deg : 90;
     ctx.state.dir = (((ctx.state.dir + normalized) % 360 + 360) % 360) as Direction;
     ctx.state.hadManualTurn = true;
+    playBlockSound('belok', ctx.muted);
     ctx.callbacks.onStateChange({ ...ctx.state });
     await sleep(160, ctx.isCancelled);
   },
@@ -221,6 +223,7 @@ const BLOCK_EXECUTORS: Partial<Record<BlockType, BlockExecutor>> = {
     const normalized = Number.isFinite(deg) ? deg : 90;
     ctx.state.dir = (((ctx.state.dir - normalized) % 360 + 360) % 360) as Direction;
     ctx.state.hadManualTurn = true;
+    playBlockSound('belok', ctx.muted);
     ctx.callbacks.onStateChange({ ...ctx.state });
     await sleep(160, ctx.isCancelled);
   },
@@ -230,6 +233,7 @@ const BLOCK_EXECUTORS: Partial<Record<BlockType, BlockExecutor>> = {
     if (dir === 0 || dir === 90 || dir === 180 || dir === 270) {
       ctx.state.dir = dir;
       ctx.state.hadManualTurn = true;
+      playBlockSound('belok', ctx.muted);
     }
     ctx.callbacks.onStateChange({ ...ctx.state });
     await sleep(160, ctx.isCancelled);
@@ -248,6 +252,7 @@ const BLOCK_EXECUTORS: Partial<Record<BlockType, BlockExecutor>> = {
     ctx.state.x = tx;
     ctx.state.y = ty;
     ctx.state.trail = [...ctx.state.trail, { x: tx, y: ty }];
+    playBlockSound('melompat', ctx.muted);
     collectTileInteractions(ctx);
     ctx.callbacks.onStateChange({ ...ctx.state });
     await sleep(240, ctx.isCancelled);
@@ -261,6 +266,7 @@ const BLOCK_EXECUTORS: Partial<Record<BlockType, BlockExecutor>> = {
     if (ctx.state.checkedTimerCondition) {
       ctx.state.saidAfterTimerCheck = true;
     }
+    playBlockSound('bicara', ctx.muted);
     ctx.callbacks.onStateChange({ ...ctx.state });
     await sleep(sec * 650, ctx.isCancelled);
     if (!ctx.isCancelled()) {
@@ -272,6 +278,7 @@ const BLOCK_EXECUTORS: Partial<Record<BlockType, BlockExecutor>> = {
   ganti_kostum: async (block, ctx) => {
     const costume = String(block.params.costume ?? 'juara') as CostumeType;
     ctx.state.costume = costume;
+    playBlockSound('kostum', ctx.muted);
     ctx.callbacks.onStateChange({ ...ctx.state });
     await sleep(180, ctx.isCancelled);
   },
@@ -287,6 +294,7 @@ const BLOCK_EXECUTORS: Partial<Record<BlockType, BlockExecutor>> = {
   tunggu: async (block, ctx) => {
     const sec = Math.max(0.2, Math.min(3, Number(block.params.sec ?? 0.5)));
     ctx.state.usedWaitCount += 1;
+    playBlockSound('tunggu', ctx.muted);
     ctx.callbacks.onStateChange({ ...ctx.state });
     await sleep(sec * 550, ctx.isCancelled);
   },
@@ -313,6 +321,7 @@ const BLOCK_EXECUTORS: Partial<Record<BlockType, BlockExecutor>> = {
       if (!ctx.state.triggeredColorTiles.includes(targetColor)) {
         ctx.state.triggeredColorTiles = [...ctx.state.triggeredColorTiles, targetColor];
       }
+      playBlockSound('warna', ctx.muted);
       ctx.callbacks.onLog?.(`Sensor warna mendeteksi petak ${targetColor}!`);
       ctx.callbacks.onStateChange({ ...ctx.state });
       await executeBlockList(block.children ?? [], ctx);

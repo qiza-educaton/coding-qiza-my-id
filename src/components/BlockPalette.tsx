@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Lock, Plus, Sparkles } from 'lucide-react';
-import {
-  BLOCK_CATEGORIES,
-  BLOCK_DEFINITIONS,
-} from '../engine/blockRegistry';
+import { Blocks, Lock, Plus, Sparkles } from 'lucide-react';
+import { BLOCK_CATEGORIES, BLOCK_DEFINITIONS } from '../engine/blockRegistry';
 import type { BlockCategory, BlockDefinition, BlockType, LevelDefinition } from '../types/blocks';
+import { BlockTypeIcon, CategoryIcon, getShortCategoryLabel } from './blockVisuals';
 
 interface BlockPaletteProps {
   level: LevelDefinition;
@@ -46,26 +44,29 @@ export function BlockPalette({ level, activeContainerId, onAddBlock }: BlockPale
   };
 
   return (
-    <aside className="bg-white border-r border-slate-200 flex flex-col h-full min-h-0 select-none">
+    <aside
+      data-tour="palette"
+      className="bg-white border-r border-slate-200 flex flex-col h-full min-h-0 select-none"
+    >
       <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
-        <div>
-          <h2 className="font-display text-sm font-bold text-slate-900">Palet Blok</h2>
-          <p className="text-xs text-slate-500">
-            {activeContainerId ? 'Klik blok untuk dimasukkan ke wadah' : 'Klik atau seret blok ke tengah'}
-          </p>
+        <div className="flex items-center gap-2 min-w-0">
+          <Blocks className="w-4 h-4 text-blue-600 shrink-0" />
+          <h2 className="font-display text-sm font-bold text-slate-900 truncate">
+            {activeContainerId ? 'Pilih Isi Wadah' : 'Pilih Blok'}
+          </h2>
         </div>
         <button
           type="button"
           onClick={() => setShowAllBlocks((v) => !v)}
           className="text-xs font-semibold text-blue-600 hover:text-blue-700 whitespace-nowrap cursor-pointer"
         >
-          {showAllBlocks ? 'Filter Level' : 'Semua Blok'}
+          {showAllBlocks ? 'Level Ini' : 'Semua'}
         </button>
       </div>
 
       <div className="flex flex-1 min-h-0">
-        {/* Category Rail (Left side of Left Panel, authentic Scratch style) */}
-        <div className="w-[104px] bg-slate-50 border-r border-slate-200 p-2 flex flex-col gap-1.5 overflow-y-auto panel-scroll shrink-0">
+        {/* Visual Category Rail */}
+        <div className="w-[82px] bg-slate-50 border-r border-slate-200 p-2 flex flex-col gap-1.5 overflow-y-auto panel-scroll shrink-0">
           {BLOCK_CATEGORIES.map((cat) => {
             const isActive = selectedCategory === cat.id;
             const isRecommended = level.allowedCategories.includes(cat.id);
@@ -74,42 +75,42 @@ export function BlockPalette({ level, activeContainerId, onAddBlock }: BlockPale
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`flex flex-col items-center justify-center text-center gap-1.5 px-2 py-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                className={`relative flex flex-col items-center justify-center text-center gap-1.5 px-1.5 py-2.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200'
-                    : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
-                }`}
+                    ? 'bg-white text-slate-900 shadow-sm ring-2 ring-blue-500/30'
+                    : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                } ${!isRecommended && cat.id !== 'lanjutan_11_20' ? 'opacity-55' : ''}`}
               >
                 <span
-                  className="w-4 h-4 rounded-full shrink-0 border border-black/10"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-white shadow-sm shrink-0"
                   style={{ backgroundColor: cat.dotColor }}
-                  aria-hidden="true"
-                />
-                <span className="leading-tight">{cat.label}</span>
-                {cat.id !== 'lanjutan_11_20' && isRecommended && (
-                  <span className="text-[10px] text-blue-600 font-medium">Dipakai</span>
-                )}
+                >
+                  <CategoryIcon category={cat.id} className="w-4 h-4" />
+                </span>
+                <span className="leading-tight whitespace-nowrap">{getShortCategoryLabel(cat.id)}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Blocks List */}
-        <div className="flex-1 p-3 overflow-y-auto panel-scroll flex flex-col gap-2.5">
-          <div className="pb-1">
+        {/* Visual Blocks Column */}
+        <div
+          data-tour="palette-blocks"
+          className="flex-1 p-3 overflow-y-auto panel-scroll flex flex-col gap-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-bold text-slate-800">{currentCatMeta.label}</h3>
-            <p className="text-[11px] text-slate-500 leading-snug">{currentCatMeta.description}</p>
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: currentCatMeta.dotColor }}
+              aria-hidden="true"
+            />
           </div>
 
           {selectedCategory === 'lanjutan_11_20' && (
-            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1.5">
-              <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                <Sparkles className="w-3.5 h-3.5 text-orange-500 shrink-0" />
-                <span>Siap untuk Level 11–20</span>
-              </div>
-              <p className="leading-relaxed text-[11px]">
-                Blok komunikasi antar sprite, kloning objek, dan daftar (list) sudah terdaftar di mesin Block Runner dan akan terbuka pada kurikulum lanjutan.
-              </p>
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-orange-500 shrink-0" />
+              <span className="font-semibold text-slate-800">Terbuka di Level 11–20</span>
             </div>
           )}
 
@@ -139,12 +140,12 @@ export function BlockPalette({ level, activeContainerId, onAddBlock }: BlockPale
                     onAddBlock(def.type);
                   }
                 }}
-                className={`group relative rounded-lg px-3 py-2.5 text-xs font-semibold transition-transform ${
+                className={`group relative rounded-xl px-3 py-2.5 text-xs font-bold transition-transform ${
                   isFuture
                     ? 'bg-slate-100 text-slate-500 border border-slate-200 cursor-not-allowed'
                     : allowed
                       ? 'text-white shadow-sm cursor-grab active:cursor-grabbing hover:translate-x-0.5'
-                      : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-70'
+                      : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-65'
                 }`}
                 style={
                   !isFuture && allowed
@@ -156,23 +157,21 @@ export function BlockPalette({ level, activeContainerId, onAddBlock }: BlockPale
                 }
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="leading-snug">{renderTemplatePreview(def)}</span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-6 h-6 rounded-md bg-black/15 flex items-center justify-center shrink-0">
+                      <BlockTypeIcon type={def.type} className="w-3.5 h-3.5" />
+                    </span>
+                    <span className="leading-snug">{renderTemplatePreview(def)}</span>
+                  </div>
                   {isFuture || !allowed ? (
-                    <Lock className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                    <Lock className="w-3.5 h-3.5 shrink-0 opacity-75" />
                   ) : (
-                    <Plus className="w-3.5 h-3.5 shrink-0 opacity-85 group-hover:scale-110 transition-transform" />
+                    <Plus className="w-4 h-4 shrink-0 opacity-90 group-hover:scale-110 transition-transform" />
                   )}
                 </div>
-                {def.isContainer && !isFuture && (
-                  <div className="mt-1 text-[10px] opacity-90 font-normal">
-                    {def.hasElseBranch
-                      ? 'Blok percabangan (Maka & Sebaliknya)'
-                      : 'Blok wadah (bisa diisi blok di dalamnya)'}
-                  </div>
-                )}
                 {isFuture && def.minLevel && (
-                  <div className="mt-1 text-[10px] text-slate-500 font-normal">
-                    Terbuka mulai Level {def.minLevel} · Scratch: {def.scratchEquivalent}
+                  <div className="mt-1 text-[10px] text-slate-500 font-medium pl-8">
+                    Level {def.minLevel}+
                   </div>
                 )}
               </div>

@@ -1,10 +1,13 @@
 import React from 'react';
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   Flag,
   FolderPlus,
+  Minus,
   Play,
+  Plus,
   RotateCcw,
   Sparkles,
   Square,
@@ -12,6 +15,7 @@ import {
 } from 'lucide-react';
 import { countTotalBlocks, getBlockDefinition, getCategoryMeta } from '../engine/blockRegistry';
 import type { BlockInstance, BlockParamValue, BlockType, LevelDefinition } from '../types/blocks';
+import { BlockTypeIcon } from './blockVisuals';
 
 interface WorkspaceAreaProps {
   level: LevelDefinition;
@@ -74,7 +78,7 @@ export function WorkspaceArea({
 
     const parts = def.template.split(/(\{[a-zA-Z0-9_]+\})/g);
     return (
-      <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-white">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-white">
         {parts.map((part, idx) => {
           const match = part.match(/^\{([a-zA-Z0-9_]+)\}$/);
           if (!match) {
@@ -100,7 +104,7 @@ export function WorkspaceArea({
                       : e.target.value;
                   onUpdateParam(block.id, paramKey, nextVal);
                 }}
-                className="bg-white text-slate-900 rounded-md px-2 py-0.5 text-xs font-semibold border border-black/15 focus:outline-none focus:ring-2 focus:ring-amber-300 cursor-pointer"
+                className="bg-white text-slate-900 rounded-md px-2 py-1 text-xs font-bold border border-black/15 focus:outline-none focus:ring-2 focus:ring-amber-300 cursor-pointer"
               >
                 {paramDef.options.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -112,23 +116,56 @@ export function WorkspaceArea({
           }
 
           if (paramDef.type === 'number') {
+            const numValue = Number(value);
+            const step = paramDef.key === 'sec' ? 0.5 : 1;
+            const minVal = paramDef.min ?? -999;
+            const maxVal = paramDef.max ?? 999;
+
+            const adjust = (delta: number) => {
+              const raw = Number((numValue + delta).toFixed(2));
+              const clamped = Math.max(minVal, Math.min(maxVal, raw));
+              onUpdateParam(block.id, paramKey, clamped);
+            };
+
             return (
-              <input
+              <div
                 key={idx}
-                type="number"
-                aria-label={paramDef.label}
-                min={paramDef.min}
-                max={paramDef.max}
-                step={paramDef.key === 'sec' ? 0.5 : 1}
-                value={Number(value)}
-                disabled={isRunning}
                 onClick={(e) => e.stopPropagation()}
-                onChange={(e) => {
-                  const parsed = Number(e.target.value);
-                  onUpdateParam(block.id, paramKey, Number.isFinite(parsed) ? parsed : 0);
-                }}
-                className="w-14 bg-white text-slate-900 text-center font-mono tabular-nums rounded-md px-1.5 py-0.5 text-xs font-semibold border border-black/15 focus:outline-none focus:ring-2 focus:ring-amber-300"
-              />
+                className="inline-flex items-center bg-white rounded-md border border-black/15 overflow-hidden shadow-xs"
+              >
+                <button
+                  type="button"
+                  disabled={isRunning || numValue <= minVal}
+                  onClick={() => adjust(-step)}
+                  aria-label={`Kurangi ${paramDef.label}`}
+                  className="px-1.5 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                >
+                  <Minus className="w-3 h-3" />
+                </button>
+                <input
+                  type="number"
+                  aria-label={paramDef.label}
+                  min={paramDef.min}
+                  max={paramDef.max}
+                  step={step}
+                  value={numValue}
+                  disabled={isRunning}
+                  onChange={(e) => {
+                    const parsed = Number(e.target.value);
+                    onUpdateParam(block.id, paramKey, Number.isFinite(parsed) ? parsed : 0);
+                  }}
+                  className="w-10 bg-white text-slate-900 text-center font-mono tabular-nums py-0.5 text-xs font-bold focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={isRunning || numValue >= maxVal}
+                  onClick={() => adjust(step)}
+                  aria-label={`Tambah ${paramDef.label}`}
+                  className="px-1.5 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
+              </div>
             );
           }
 
@@ -142,7 +179,7 @@ export function WorkspaceArea({
               maxLength={40}
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => onUpdateParam(block.id, paramKey, e.target.value)}
-              className="w-28 bg-white text-slate-900 rounded-md px-2 py-0.5 text-xs font-semibold border border-black/15 focus:outline-none focus:ring-2 focus:ring-amber-300"
+              className="w-28 bg-white text-slate-900 rounded-md px-2 py-1 text-xs font-bold border border-black/15 focus:outline-none focus:ring-2 focus:ring-amber-300"
             />
           );
         })}
@@ -154,7 +191,7 @@ export function WorkspaceArea({
     containerKey: string,
     items: BlockInstance[],
     depth: number,
-    slotLabel?: string
+    isElseSlot = false
   ) => {
     const isFocused = activeContainerId === containerKey;
     return (
@@ -164,15 +201,14 @@ export function WorkspaceArea({
           e.stopPropagation();
         }}
         onDrop={(e) => handleDropZone(e, containerKey)}
-        className={`ml-4 pl-3 pr-2 py-2 mt-0.5 rounded-lg border-2 border-dashed transition-colors ${
+        className={`ml-4 pl-3 pr-2 py-2 mt-0.5 rounded-xl border-2 border-dashed transition-colors ${
           isFocused
-            ? 'border-amber-500 bg-amber-50/85'
+            ? 'border-amber-500 bg-amber-50/90'
             : 'border-slate-300 bg-white/85'
         }`}
       >
-        {slotLabel && (
-          <div className="flex items-center justify-between gap-2 mb-1.5">
-            <span className="text-[11px] font-bold text-amber-800">{slotLabel}</span>
+        {isElseSlot && (
+          <div className="flex items-center justify-end mb-1">
             <button
               type="button"
               disabled={isRunning}
@@ -180,13 +216,13 @@ export function WorkspaceArea({
                 e.stopPropagation();
                 onSetActiveContainerId(isFocused ? null : containerKey);
               }}
-              className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
+              className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
                 isFocused
                   ? 'bg-amber-600 text-white'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
-              {isFocused ? 'Wadah Aktif' : '+ Isi Cabang'}
+              {isFocused ? 'Aktif' : '+ Isi'}
             </button>
           </div>
         )}
@@ -201,14 +237,10 @@ export function WorkspaceArea({
               e.stopPropagation();
               onSetActiveContainerId(isFocused ? null : containerKey);
             }}
-            className="w-full py-2 text-xs text-slate-500 hover:text-amber-700 flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full py-2 text-xs font-semibold text-slate-500 hover:text-amber-700 flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <FolderPlus className="w-3.5 h-3.5" />
-            <span>
-              {isFocused
-                ? 'Sekarang klik blok di panel kiri untuk masuk ke sini'
-                : 'Seret blok ke sini atau klik "+ Isi"'}
-            </span>
+            <span>{isFocused ? 'Klik blok di kiri' : '+ Isi blok'}</span>
           </button>
         )}
       </div>
@@ -239,26 +271,25 @@ export function WorkspaceArea({
                 e.stopPropagation();
               }}
               onDrop={(e) => handleDropZone(e, parentContainerId, index)}
-              className={`relative rounded-lg transition-transform ${
+              className={`relative rounded-xl transition-transform ${
                 isExecuting ? 'ring-4 ring-amber-300 shadow-lg scale-[1.01] z-10' : ''
               }`}
             >
-              {/* Main Block Header */}
               <div
-                className="rounded-lg px-3 py-2 flex items-center justify-between gap-2 shadow-sm cursor-grab active:cursor-grabbing"
+                className="rounded-xl px-3 py-2 flex items-center justify-between gap-2 shadow-sm cursor-grab active:cursor-grabbing"
                 style={{
                   backgroundColor: catMeta.bgColor,
                   borderBottom: `3px solid ${catMeta.borderColor}`,
                 }}
               >
                 <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <span className="text-[11px] font-mono tabular-nums text-white/75 w-4 shrink-0">
-                    {index + 1}.
+                  <span className="w-6 h-6 rounded-md bg-black/15 flex items-center justify-center text-white shrink-0">
+                    <BlockTypeIcon type={block.type} className="w-3.5 h-3.5" />
                   </span>
                   {renderBlockInlineContent(block)}
                 </div>
 
-                {/* Block Quick Controls */}
+                {/* Quick Visual Controls */}
                 <div className="flex items-center gap-1 shrink-0">
                   {def?.isContainer && (
                     <button
@@ -268,18 +299,14 @@ export function WorkspaceArea({
                         e.stopPropagation();
                         onSetActiveContainerId(isContainerFocused ? null : block.id);
                       }}
-                      title={
-                        isContainerFocused
-                          ? 'Selesai memilih wadah ini'
-                          : 'Pilih wadah ini untuk menambah blok dari palet'
-                      }
-                      className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer ${
+                      title={isContainerFocused ? 'Wadah aktif' : 'Isi wadah'}
+                      className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
                         isContainerFocused
                           ? 'bg-white text-amber-700'
                           : 'bg-black/15 text-white hover:bg-black/25'
                       }`}
                     >
-                      {isContainerFocused ? 'Wadah Aktif' : '+ Isi'}
+                      {isContainerFocused ? 'Aktif' : '+ Isi'}
                     </button>
                   )}
 
@@ -290,9 +317,9 @@ export function WorkspaceArea({
                       e.stopPropagation();
                       onMoveBlock(block.id, 'up');
                     }}
-                    title="Geser ke atas"
+                    title="Naik"
                     aria-label="Geser blok ke atas"
-                    className="p-1 rounded bg-black/15 text-white hover:bg-black/25 disabled:opacity-35 cursor-pointer"
+                    className="p-1.5 rounded-md bg-black/15 text-white hover:bg-black/25 disabled:opacity-35 cursor-pointer"
                   >
                     <ArrowUp className="w-3.5 h-3.5" />
                   </button>
@@ -303,9 +330,9 @@ export function WorkspaceArea({
                       e.stopPropagation();
                       onMoveBlock(block.id, 'down');
                     }}
-                    title="Geser ke bawah"
+                    title="Turun"
                     aria-label="Geser blok ke bawah"
-                    className="p-1 rounded bg-black/15 text-white hover:bg-black/25 disabled:opacity-35 cursor-pointer"
+                    className="p-1.5 rounded-md bg-black/15 text-white hover:bg-black/25 disabled:opacity-35 cursor-pointer"
                   >
                     <ArrowDown className="w-3.5 h-3.5" />
                   </button>
@@ -316,19 +343,17 @@ export function WorkspaceArea({
                       e.stopPropagation();
                       onDeleteBlock(block.id);
                     }}
-                    title="Hapus blok"
+                    title="Hapus"
                     aria-label="Hapus blok"
-                    className="p-1 rounded bg-black/15 text-white hover:bg-red-600 disabled:opacity-35 cursor-pointer"
+                    className="p-1.5 rounded-md bg-black/15 text-white hover:bg-red-600 disabled:opacity-35 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
 
-              {/* C-Block Primary Branch */}
               {def?.isContainer && renderContainerSlot(block.id, block.children ?? [], depth)}
 
-              {/* C-Block Else / Sebaliknya Branch */}
               {def?.hasElseBranch && (
                 <div className="mt-1">
                   <div
@@ -337,7 +362,7 @@ export function WorkspaceArea({
                   >
                     Sebaliknya
                   </div>
-                  {renderContainerSlot(elseKey, block.elseChildren ?? [], depth, 'Jika kondisi TIDAK terpenuhi:')}
+                  {renderContainerSlot(elseKey, block.elseChildren ?? [], depth, true)}
                 </div>
               )}
             </div>
@@ -348,16 +373,20 @@ export function WorkspaceArea({
   };
 
   return (
-    <section className="flex flex-col h-full min-h-0 bg-slate-50">
-      {/* Workspace Action Toolbar */}
+    <section
+      data-tour="workspace"
+      className="flex flex-col h-full min-h-0 bg-slate-50"
+    >
+      {/* Clean Visual Action Toolbar */}
       <div className="bg-white border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2">
           {!isRunning ? (
             <button
               type="button"
+              data-tour="btn-run"
               onClick={onRun}
               disabled={blocks.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#16A34A] hover:bg-green-700 disabled:opacity-45 transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#16A34A] hover:bg-green-700 disabled:opacity-45 transition-colors shadow-sm cursor-pointer whitespace-nowrap"
             >
               <Play className="w-4 h-4 fill-current" />
               <span>Jalankan</span>
@@ -365,8 +394,9 @@ export function WorkspaceArea({
           ) : (
             <button
               type="button"
+              data-tour="btn-run"
               onClick={onStop}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-white bg-red-600 hover:bg-red-700 transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-white bg-red-600 hover:bg-red-700 transition-colors shadow-sm cursor-pointer whitespace-nowrap"
             >
               <Square className="w-4 h-4 fill-current" />
               <span>Berhenti</span>
@@ -376,7 +406,7 @@ export function WorkspaceArea({
           <button
             type="button"
             onClick={onResetStage}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset</span>
@@ -384,29 +414,30 @@ export function WorkspaceArea({
         </div>
 
         <div className="flex items-center gap-3 text-xs text-slate-600">
-          <span className="font-mono tabular-nums">
-            <strong className="text-slate-900">{totalBlockCount}</strong> blok
-            <span className="text-slate-400"> · target ≤ {level.goals.maxBlocksForThreeStars}</span>
+          <span className="font-mono tabular-nums font-semibold">
+            {totalBlockCount}/{level.goals.maxBlocksForThreeStars} blok
           </span>
 
           <button
             type="button"
             disabled={isRunning}
             onClick={onRestoreStarter}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 disabled:opacity-40 cursor-pointer whitespace-nowrap"
-            title="Kembalikan susunan blok awal level"
+            className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+            title="Kembalikan contoh awal"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Contoh Awal</span>
+            <span>Contoh</span>
           </button>
 
           <button
             type="button"
             disabled={isRunning || blocks.length === 0}
             onClick={onClearBlocks}
-            className="text-xs font-semibold text-slate-500 hover:text-red-600 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+            title="Hapus semua blok"
+            className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-red-600 disabled:opacity-40 cursor-pointer whitespace-nowrap"
           >
-            Hapus Semua
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Hapus</span>
           </button>
         </div>
       </div>
@@ -420,33 +451,34 @@ export function WorkspaceArea({
           if (activeContainerId) onSetActiveContainerId(null);
         }}
       >
-        <div className="max-w-xl mx-auto">
-          {/* Scratch Hat Block: When Green Flag Clicked */}
-          <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-t-2xl rounded-b-md bg-[#FFBF00] text-slate-900 font-display font-bold text-sm shadow-sm border-b-2 border-[#CC9900] mb-1.5 select-none">
+        <div data-tour="workspace-blocks" className="max-w-xl mx-auto">
+          {/* Scratch Hat Block */}
+          <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-t-2xl rounded-b-md bg-[#FFBF00] text-slate-900 font-display font-bold text-sm shadow-sm border-b-2 border-[#CC9900] mb-2 select-none">
             <Flag className="w-4 h-4 text-green-700 fill-green-600" />
-            <span>Ketika Bendera Hijau diklik</span>
+            <span>Mulai Program</span>
           </div>
 
           {blocks.length === 0 ? (
-            <div className="mt-2 rounded-xl border-2 border-dashed border-slate-300 bg-white/80 p-8 text-center">
+            <div className="mt-2 rounded-2xl border-2 border-dashed border-slate-300 bg-white/85 p-8 text-center flex flex-col items-center gap-2">
+              <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
+                <ArrowLeft className="w-6 h-6 animate-pulse" />
+              </div>
               <p className="font-display text-sm font-bold text-slate-700">
-                Area Blok Masih Kosong
-              </p>
-              <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto leading-relaxed">
-                Klik atau seret blok warna dari <strong>Palet Blok</strong> di sebelah kiri untuk menyusun programmu.
+                Klik blok warna di sebelah kiri
               </p>
             </div>
           ) : (
             renderBlockList(blocks, null)
           )}
 
-          {/* Bottom Drop Target */}
+          {/* Compact Bottom Drop Zone */}
           <div
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => handleDropZone(e, null)}
-            className="mt-3 py-3 rounded-lg border border-dashed border-slate-300/80 text-center text-[11px] text-slate-400"
+            className="mt-3 py-2.5 rounded-xl border border-dashed border-slate-300/80 text-center text-[11px] font-semibold text-slate-400 flex items-center justify-center gap-1"
           >
-            Seret blok ke sini untuk menambahkan di akhir urutan
+            <Plus className="w-3.5 h-3.5" />
+            <span>Taruh blok di sini</span>
           </div>
         </div>
       </div>

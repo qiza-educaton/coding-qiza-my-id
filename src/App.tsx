@@ -5,7 +5,7 @@ import { LevelCatalogModal } from './components/LevelCatalogModal';
 import { PortalAuthModal } from './components/PortalAuthModal';
 import { ScratchBridgeModal } from './components/ScratchBridgeModal';
 import { StagePanel } from './components/StagePanel';
-import { TutorialModal } from './components/TutorialModal';
+import { SpotlightTutorial } from './components/SpotlightTutorial';
 import { WorkspaceArea } from './components/WorkspaceArea';
 import { getMissionStorageKey, resolveLevelMission } from './data/levels';
 import {
@@ -18,7 +18,7 @@ import {
   evaluateLevelMission,
   runProgram,
 } from './engine/blockRunner';
-import { playBlockSound } from './engine/soundEffects';
+import { playBlockSound, unlockAudioContext } from './engine/soundEffects';
 import type {
   BlockInstance,
   BlockParamValue,
@@ -630,6 +630,7 @@ export default function App() {
           ? cloneBlocks(savedForMission)
           : cloneBlocks(nextDef.starterBlocks);
 
+      playBlockSound('klik', muted);
       setCurrentMissionNumber(targetMission);
       setBlocks(nextBlocks);
       setSpriteState(createInitialRuntimeState(nextDef));
@@ -649,7 +650,7 @@ export default function App() {
         persistProgress(nextProg);
       }
     },
-    [currentLevelId, isRunning, persistProgress, progress]
+    [currentLevelId, isRunning, muted, persistProgress, progress]
   );
 
   const updateBlocksAndSave = useCallback(
@@ -679,6 +680,8 @@ export default function App() {
 
   const handleAddBlockFromPalette = (type: BlockType) => {
     if (isRunning) return;
+    unlockAudioContext();
+    playBlockSound('tambah_blok', muted);
     const newBlock = createBlockInstance(type);
     updateBlocksAndSave((prev) => insertBlockInTree(prev, newBlock, activeContainerId));
     const def = getBlockDefinition(type);
@@ -693,6 +696,8 @@ export default function App() {
     index?: number
   ) => {
     if (isRunning) return;
+    unlockAudioContext();
+    playBlockSound('tambah_blok', muted);
     const newBlock = createBlockInstance(type);
     updateBlocksAndSave((prev) => insertBlockInTree(prev, newBlock, targetContainerId, index));
   };
@@ -703,6 +708,7 @@ export default function App() {
     index?: number
   ) => {
     if (isRunning) return;
+    playBlockSound('tambah_blok', muted);
     updateBlocksAndSave((prev) => {
       const { nextList, removed } = removeBlockFromTree(prev, draggedId);
       if (!removed) return prev;
@@ -714,10 +720,12 @@ export default function App() {
   };
 
   const handleUpdateParam = (blockId: string, key: string, value: BlockParamValue) => {
+    playBlockSound('ubah_angka', muted);
     updateBlocksAndSave((prev) => updateBlockParamInTree(prev, blockId, key, value));
   };
 
   const handleDeleteBlock = (blockId: string) => {
+    playBlockSound('hapus', muted);
     if (activeContainerId === blockId || activeContainerId === `${blockId}:else`) {
       setActiveContainerId(null);
     }
@@ -725,10 +733,12 @@ export default function App() {
   };
 
   const handleMoveBlock = (blockId: string, direction: 'up' | 'down') => {
+    playBlockSound('klik', muted);
     updateBlocksAndSave((prev) => moveBlockInTree(prev, blockId, direction));
   };
 
   const handleResetStage = () => {
+    playBlockSound('klik', muted);
     runIdRef.current += 1;
     setIsRunning(false);
     setActiveBlockId(null);
@@ -740,6 +750,7 @@ export default function App() {
 
   const handleRestoreStarter = () => {
     if (isRunning) return;
+    playBlockSound('klik', muted);
     const starter = cloneBlocks(currentLevel.starterBlocks);
     updateBlocksAndSave(() => starter);
     setSpriteState(createInitialRuntimeState(currentLevel));
@@ -748,6 +759,7 @@ export default function App() {
 
   const handleClearBlocks = () => {
     if (isRunning) return;
+    playBlockSound('hapus', muted);
     setActiveContainerId(null);
     updateBlocksAndSave(() => []);
     setSpriteState(createInitialRuntimeState(currentLevel));
@@ -756,6 +768,8 @@ export default function App() {
 
   const handleRun = async () => {
     if (isRunning || blocks.length === 0) return;
+    unlockAudioContext();
+    playBlockSound('mulai', muted);
     const currentRunId = ++runIdRef.current;
     setIsRunning(true);
     setMissionEvaluated(false);
@@ -849,6 +863,8 @@ export default function App() {
         setProgress(nextProg);
         persistProgress(nextProg);
       }
+    } else if (!finalState.hitObstacle && !finalState.outOfBounds) {
+      playBlockSound('gagal', muted);
     }
   };
 
@@ -926,7 +942,11 @@ export default function App() {
         completedCount={progress?.completedLevels.length ?? 0}
         onOpenCatalog={() => setShowCatalog(true)}
         onOpenScratchBridge={() => setShowScratchBridge(true)}
-        onOpenTutorial={() => setShowTutorial(true)}
+        onOpenTutorial={() => {
+          unlockAudioContext();
+          playBlockSound('tutorial', muted);
+          setShowTutorial(true);
+        }}
         onOpenAuthModal={() => setStudent(null)}
         onLogout={handleLogout}
       />
@@ -972,7 +992,14 @@ export default function App() {
             isRunning={isRunning}
             missionResult={missionResult}
             muted={muted}
-            onToggleMute={() => setMuted((m) => !m)}
+            onToggleMute={() => {
+              const nextMuted = !muted;
+              setMuted(nextMuted);
+              if (!nextMuted) {
+                unlockAudioContext();
+                playBlockSound('klik', false);
+              }
+            }}
             onSelectMission={handleSelectMission}
             onNextLevel={() => {
               if (currentLevel.id < 10) {
@@ -980,7 +1007,11 @@ export default function App() {
               }
             }}
             onOpenScratchBridge={() => setShowScratchBridge(true)}
-            onOpenTutorial={() => setShowTutorial(true)}
+            onOpenTutorial={() => {
+              unlockAudioContext();
+              playBlockSound('tutorial', muted);
+              setShowTutorial(true);
+            }}
             logs={logs}
           />
         </div>
@@ -1007,8 +1038,9 @@ export default function App() {
         fase1BadgeEarned={progress?.fase1BadgeEarned}
       />
 
-      <TutorialModal
+      <SpotlightTutorial
         open={showTutorial}
+        muted={muted}
         onClose={(markSeen) => {
           setShowTutorial(false);
           if (markSeen && student) {
