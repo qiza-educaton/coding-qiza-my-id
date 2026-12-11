@@ -26,6 +26,8 @@ import type {
 
 interface StagePanelProps {
   level: LevelDefinition;
+  currentMissionNumber: 1 | 2 | 3;
+  completedMissions: number[];
   spriteState: RuntimeSpriteState;
   isRunning: boolean;
   missionResult: {
@@ -37,8 +39,10 @@ interface StagePanelProps {
   };
   muted: boolean;
   onToggleMute: () => void;
+  onSelectMission: (missionNumber: 1 | 2 | 3) => void;
   onNextLevel: () => void;
   onOpenScratchBridge: () => void;
+  onOpenTutorial: () => void;
   logs: string[];
 }
 
@@ -118,13 +122,17 @@ function GoldCoinIcon() {
 
 export function StagePanel({
   level,
+  currentMissionNumber,
+  completedMissions,
   spriteState,
   isRunning,
   missionResult,
   muted,
   onToggleMute,
+  onSelectMission,
   onNextLevel,
   onOpenScratchBridge,
+  onOpenTutorial,
   logs,
 }: StagePanelProps) {
   const [showHint, setShowHint] = useState(false);
@@ -307,13 +315,48 @@ export function StagePanel({
 
       {/* Mission Status & Checklist */}
       <div className="p-4 space-y-3 flex-1">
+        {/* 3-Mission Stepper */}
+        <div className="grid grid-cols-3 gap-1.5" role="tablist" aria-label="Pilih Misi Level">
+          {([1, 2, 3] as const).map((mNum) => {
+            const isActive = currentMissionNumber === mNum;
+            const isDone = completedMissions.includes(mNum);
+            return (
+              <button
+                key={mNum}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                disabled={isRunning}
+                onClick={() => onSelectMission(mNum)}
+                className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                  isActive
+                    ? 'bg-[#1E73BE] text-white border-[#1E73BE] shadow-sm'
+                    : isDone
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {isDone ? (
+                  <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-emerald-600'}`} />
+                ) : (
+                  <Circle className={`w-3 h-3 shrink-0 ${isActive ? 'text-blue-200' : 'text-slate-400'}`} />
+                )}
+                <span>Misi {mNum}</span>
+              </button>
+            );
+          })}
+        </div>
+
         <div>
           <div className="flex items-center justify-between gap-2 mb-1">
-            <h3 className="font-display text-sm font-bold text-slate-900">Misi Level {level.id}</h3>
+            <h3 className="font-display text-sm font-bold text-slate-900">
+              Level {level.id} · Misi {currentMissionNumber}
+              {level.activeMissionTitle ? `: ${level.activeMissionTitle}` : ''}
+            </h3>
             <button
               type="button"
               onClick={() => setShowHint((v) => !v)}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer shrink-0"
             >
               <HelpCircle className="w-3.5 h-3.5" />
               <span>{showHint ? 'Tutup Petunjuk' : 'Petunjuk'}</span>
@@ -324,6 +367,21 @@ export function StagePanel({
             <strong className="text-slate-700">Blok utama:</strong> {level.availableBlockLabels.join(' · ')}
           </div>
         </div>
+
+        {level.tutorialTip && (
+          <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs text-amber-900">
+            <span className="leading-snug">{level.tutorialTip}</span>
+            {level.id === 1 && currentMissionNumber === 1 && (
+              <button
+                type="button"
+                onClick={onOpenTutorial}
+                className="px-2.5 py-1 rounded bg-white border border-amber-300 text-[11px] font-bold text-amber-800 hover:bg-amber-100 shrink-0 cursor-pointer"
+              >
+                Tutorial
+              </button>
+            )}
+          </div>
+        )}
 
         {showHint && (
           <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-900 leading-relaxed">
@@ -340,66 +398,102 @@ export function StagePanel({
         )}
 
         {/* Mission Success Celebration & Fase 1 Badge for Level 10 */}
-        {missionResult.evaluated && missionResult.passed && (
-          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-emerald-900 font-display font-bold text-sm">
-                <Award className="w-5 h-5 text-emerald-600 shrink-0" />
-                <span>Hebat! Misi Level {level.id} Selesai!</span>
-              </div>
-              <div className="flex items-center gap-0.5" aria-label={`Meraih ${missionResult.earnedStars} bintang`}>
-                {[1, 2, 3].map((s) => (
-                  <Star
-                    key={s}
-                    className={`w-4 h-4 ${
-                      s <= missionResult.earnedStars
-                        ? 'text-amber-400 fill-amber-400'
-                        : 'text-slate-300'
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
+        {missionResult.evaluated && missionResult.passed && (() => {
+          const effectiveDone = Array.from(new Set([...completedMissions, currentMissionNumber]));
+          const allThreeDone = [1, 2, 3].every((m) => effectiveDone.includes(m));
+          const missingMission = ([1, 2, 3] as const).find((m) => !effectiveDone.includes(m));
 
-            {level.id === 10 && level.badgeTitle && (
-              <div className="p-3 rounded-lg bg-white border border-amber-300 flex items-start gap-2.5">
-                <Medal className="w-6 h-6 text-[#F28C38] shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-display text-xs font-bold text-slate-900">
-                    {level.badgeTitle}
-                  </div>
-                  <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
-                    Selamat! Kamu telah menguasai seluruh dasar pemrograman blok Level 1–10 dan siap melanjutkan proyek ke Scratch.
-                  </p>
+          return (
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-emerald-900 font-display font-bold text-sm">
+                  <Award className="w-5 h-5 text-emerald-600 shrink-0" />
+                  <span>
+                    Hebat! Level {level.id} · Misi {currentMissionNumber} Selesai!
+                  </span>
+                </div>
+                <div className="flex items-center gap-0.5" aria-label={`Meraih ${missionResult.earnedStars} bintang`}>
+                  {[1, 2, 3].map((s) => (
+                    <Star
+                      key={s}
+                      className={`w-4 h-4 ${
+                        s <= missionResult.earnedStars
+                          ? 'text-amber-400 fill-amber-400'
+                          : 'text-slate-300'
+                      }`}
+                    />
+                  ))}
                 </div>
               </div>
-            )}
 
-            <div className="flex flex-wrap items-center gap-2">
-              {level.id < 10 && (
-                <button
-                  type="button"
-                  onClick={onNextLevel}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors cursor-pointer"
-                >
-                  <span>Lanjut ke Level {level.id + 1}</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+              {!allThreeDone && (
+                <p className="text-[11px] text-emerald-800 leading-snug">
+                  Progres Level {level.id}: {effectiveDone.length}/3 misi selesai. Selesaikan seluruh 3 misi untuk menuntaskan Level {level.id}!
+                </p>
               )}
 
-              {level.isMilestone && (
-                <button
-                  type="button"
-                  onClick={onOpenScratchBridge}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-[#F28C38] hover:bg-orange-600 transition-colors cursor-pointer"
-                >
-                  <Compass className="w-4 h-4" />
-                  <span>Lanjutkan ke Scratch</span>
-                </button>
+              {level.id === 10 && allThreeDone && level.badgeTitle && (
+                <div className="p-3 rounded-lg bg-white border border-amber-300 flex items-start gap-2.5">
+                  <Medal className="w-6 h-6 text-[#F28C38] shrink-0 mt-0.5" />
+                  <div>
+                    <div className="font-display text-xs font-bold text-slate-900">
+                      {level.badgeTitle}
+                    </div>
+                    <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                      Selamat! Kamu telah menguasai seluruh 30 misi Level 1–10 dan siap melanjutkan proyek ke Scratch.
+                    </p>
+                  </div>
+                </div>
               )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                {currentMissionNumber < 3 && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectMission((currentMissionNumber + 1) as 1 | 2 | 3)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors cursor-pointer"
+                  >
+                    <span>Lanjut ke Misi {currentMissionNumber + 1}</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                )}
+
+                {currentMissionNumber === 3 && missingMission && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectMission(missingMission)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors cursor-pointer"
+                  >
+                    <span>Selesaikan Misi {missingMission}</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                )}
+
+                {allThreeDone && level.id < 10 && (
+                  <button
+                    type="button"
+                    onClick={onNextLevel}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-[#1E73BE] hover:bg-blue-700 transition-colors cursor-pointer"
+                  >
+                    <span>Lanjut ke Level {level.id + 1}</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                )}
+
+                {level.isMilestone && allThreeDone && (
+                  <button
+                    type="button"
+                    onClick={onOpenScratchBridge}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-[#F28C38] hover:bg-orange-600 transition-colors cursor-pointer"
+                  >
+                    <Compass className="w-4 h-4" />
+                    <span>Lanjutkan ke Scratch</span>
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Real-time Checklist */}
         <div className="space-y-1.5">

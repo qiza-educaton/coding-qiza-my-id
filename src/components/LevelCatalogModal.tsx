@@ -7,6 +7,7 @@ interface LevelCatalogModalProps {
   onClose: () => void;
   currentLevelId: number;
   completedLevels: number[];
+  completedMissionsByLevel?: Record<number, number[]>;
   starsByLevel: Record<number, number>;
   fase1BadgeEarned?: boolean;
   student: StudentProfile | null;
@@ -18,6 +19,7 @@ export function LevelCatalogModal({
   onClose,
   currentLevelId,
   completedLevels,
+  completedMissionsByLevel = {},
   starsByLevel,
   fase1BadgeEarned,
   student,
@@ -36,10 +38,10 @@ export function LevelCatalogModal({
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div>
             <h2 id="catalog-title" className="font-display text-xl font-bold text-slate-900">
-              Peta Belajar Level 1–10
+              Peta Belajar Level 1–10 (3 Misi per Level)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Pilih misi sesuai tingkat kemampuanmu · {completedLevels.length} dari 10 level selesai
+              Selesaikan 3 misi bertahap di setiap level · {completedLevels.length} dari 10 level tuntas
               {fase1BadgeEarned ? ' · Lencana Kelulusan Fase 1 Diraih' : ''}
             </p>
           </div>
@@ -57,6 +59,7 @@ export function LevelCatalogModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-3.5">
             {LEVELS.map((lvl) => {
               const isCompleted = completedLevels.includes(lvl.id);
+              const doneMissionsCount = (completedMissionsByLevel[lvl.id] ?? []).length;
               const isCurrent = lvl.id === currentLevelId;
               const stars = starsByLevel[lvl.id] ?? 0;
               const isTrialLocked = student?.plan === 'FREE_TRIAL' && lvl.id > 3;
@@ -90,15 +93,15 @@ export function LevelCatalogModal({
                       ) : isCompleted ? (
                         <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Selesai</span>
+                          <span>3/3 Misi Selesai</span>
                         </span>
                       ) : lvl.isMilestone ? (
                         <span className="inline-flex items-center gap-1 text-orange-600 font-semibold">
                           <Sparkles className="w-3.5 h-3.5" />
-                          <span>Milestone Scratch</span>
+                          <span>{doneMissionsCount}/3 Misi · Milestone</span>
                         </span>
                       ) : (
-                        <span className="text-slate-400">{lvl.jenjangBadge}</span>
+                        <span className="text-slate-500 font-medium">{doneMissionsCount}/3 Misi</span>
                       )}
                     </div>
 

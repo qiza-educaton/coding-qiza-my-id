@@ -5,8 +5,9 @@ import { LevelCatalogModal } from './components/LevelCatalogModal';
 import { PortalAuthModal } from './components/PortalAuthModal';
 import { ScratchBridgeModal } from './components/ScratchBridgeModal';
 import { StagePanel } from './components/StagePanel';
+import { TutorialModal } from './components/TutorialModal';
 import { WorkspaceArea } from './components/WorkspaceArea';
-import { getLevelById } from './data/levels';
+import { getMissionStorageKey, resolveLevelMission } from './data/levels';
 import {
   countTotalBlocks,
   createBlockInstance,
@@ -65,6 +66,30 @@ function mergeProgress(serverProg: StudentProgress, localProg: Partial<StudentPr
     new Set([...(serverProg.completedLevels ?? []), ...(localProg.completedLevels ?? [])])
   ).sort((a, b) => a - b);
 
+  const missionsByLevel: Record<number, number[]> = {};
+  const allMissionLevels = new Set([
+    ...Object.keys(serverProg.completedMissionsByLevel ?? {}),
+    ...Object.keys(localProg.completedMissionsByLevel ?? {}),
+  ]);
+  for (const rawKey of allMissionLevels) {
+    const lvl = Number(rawKey);
+    if (!Number.isInteger(lvl) || lvl < 1 || lvl > 20) continue;
+    const mergedMissions = Array.from(
+      new Set([
+        ...(serverProg.completedMissionsByLevel?.[lvl] ?? []),
+        ...(localProg.completedMissionsByLevel?.[lvl] ?? []),
+      ])
+    )
+      .filter((m) => m === 1 || m === 2 || m === 3)
+      .sort((a, b) => a - b);
+    if (mergedMissions.length > 0) {
+      missionsByLevel[lvl] = mergedMissions;
+    }
+  }
+  for (const lvl of completed) {
+    missionsByLevel[lvl] = [1, 2, 3];
+  }
+
   const stars: Record<number, number> = { ...(serverProg.starsByLevel ?? {}) };
   for (const [k, v] of Object.entries(localProg.starsByLevel ?? {})) {
     const lvl = Number(k);
@@ -80,10 +105,17 @@ function mergeProgress(serverProg: StudentProgress, localProg: Partial<StudentPr
     ? serverProg.fase1BadgeEarnedAt || localProg.fase1BadgeEarnedAt || new Date().toISOString()
     : undefined;
 
+  const rawLastMission =
+    preferLocal && localProg.lastMission ? localProg.lastMission : (serverProg.lastMission ?? 1);
+  const lastMission =
+    rawLastMission === 1 || rawLastMission === 2 || rawLastMission === 3 ? rawLastMission : 1;
+
   return {
     user_id: serverProg.user_id,
     lastLevel: preferLocal && localProg.lastLevel ? localProg.lastLevel : serverProg.lastLevel,
+    lastMission,
     completedLevels: completed,
+    completedMissionsByLevel: missionsByLevel,
     starsByLevel: stars,
     blocksByLevel: preferLocal && localProg.blocksByLevel
       ? { ...(serverProg.blocksByLevel ?? {}), ...localProg.blocksByLevel }
@@ -248,10 +280,13 @@ export default function App() {
 
   const [progress, setProgress] = useState<StudentProgress | null>(null);
   const [currentLevelId, setCurrentLevelId] = useState<number>(1);
-  const [blocks, setBlocks] = useState<BlockInstance[]>(() => cloneBlocks(getLevelById(1).starterBlocks));
+  const [currentMissionNumber, setCurrentMissionNumber] = useState<1 | 2 | 3>(1);
+  const [blocks, setBlocks] = useState<BlockInstance[]>(() =>
+    cloneBlocks(resolveLevelMission(1, 1).starterBlocks)
+  );
 
   const [spriteState, setSpriteState] = useState<RuntimeSpriteState>(() =>
-    createInitialRuntimeState(getLevelById(1))
+    createInitialRuntimeState(resolveLevelMission(1, 1))
   );
   const [isRunning, setIsRunning] = useState(false);
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
@@ -263,6 +298,7 @@ export default function App() {
 
   const [showCatalog, setShowCatalog] = useState(false);
   const [showScratchBridge, setShowScratchBridge] = useState(false);
+  const [showTutorial, setShowTutorial] = useState(false);
   const [lockedModalState, setLockedModalState] = useState<{
     open: boolean;
     level?: number;
@@ -274,7 +310,7 @@ export default function App() {
   const runIdRef = useRef(0);
   const saveTimerRef = useRef<number | null>(null);
 
-  const currentLevel = getLevelById(currentLevelId);
+  const currentLevel = resolveLevelMission(currentLevelId, currentMissionNumber);
 
   const applyAuthenticatedState = useCallback(
     (
@@ -308,14 +344,27 @@ export default function App() {
         preferredLevel && preferredLevel >= 1 && preferredLevel <= 10
           ? preferredLevel
           : merged.lastLevel || 1;
-      const lvlDef = getLevelById(startLvl);
-      const savedBlocks = merged.blocksByLevel[startLvl];
+      const doneForStartLvl = merged.completedMissionsByLevel?.[startLvl] ?? [];
+      const fallbackMission =
+        ([1, 2, 3] as const).find((m) => !doneForStartLvl.includes(m)) ?? 1;
+      const startMission: 1 | 2 | 3 =
+        startLvl === merged.lastLevel &&
+        (merged.lastMission === 1 || merged.lastMission === 2 || merged.lastMission === 3)
+          ? merged.lastMission
+          : fallbackMission;
+
+      const lvlDef = resolveLevelMission(startLvl, startMission);
+      const missionKey = getMissionStorageKey(startLvl, startMission);
+      const savedBlocks =
+        merged.blocksByLevel[missionKey] ??
+        (startMission === 3 ? merged.blocksByLevel[String(startLvl)] : undefined);
 
       setStudent(nextStudent);
       setIsDemo(nextIsDemo);
       if (nextToken) setSessionToken(nextToken);
       setProgress(merged);
       setCurrentLevelId(startLvl);
+      setCurrentMissionNumber(startMission);
       setBlocks(
         Array.isArray(savedBlocks) && savedBlocks.length > 0
           ? cloneBlocks(savedBlocks)
@@ -328,6 +377,20 @@ export default function App() {
       setSsoError(undefined);
       setSsoErrorCode(undefined);
       setSsoExpired(false);
+
+      try {
+        const tutorialSeen = window.localStorage.getItem(
+          `qiza_coding_tutorial_seen_${nextStudent.user_id}`
+        );
+        const hasAnyMissionDone = Object.values(merged.completedMissionsByLevel ?? {}).some(
+          (list) => list.length > 0
+        );
+        if (!tutorialSeen && startLvl === 1 && startMission === 1 && merged.completedLevels.length === 0 && !hasAnyMissionDone) {
+          setShowTutorial(true);
+        }
+      } catch {
+        // Ignore storage restrictions
+      }
     },
     []
   );
@@ -505,14 +568,22 @@ export default function App() {
           setSessionToken(data.sessionToken);
         }
 
-        const nextDef = getLevelById(targetLevelId);
-        const savedForLevel = progress?.blocksByLevel?.[targetLevelId];
+        const doneForTarget = progress?.completedMissionsByLevel?.[targetLevelId] ?? [];
+        const targetMission: 1 | 2 | 3 =
+          (([1, 2, 3] as const).find((m) => !doneForTarget.includes(m)) ?? 1) as 1 | 2 | 3;
+
+        const nextDef = resolveLevelMission(targetLevelId, targetMission);
+        const missionKey = getMissionStorageKey(targetLevelId, targetMission);
+        const savedForLevel =
+          progress?.blocksByLevel?.[missionKey] ??
+          (targetMission === 3 ? progress?.blocksByLevel?.[String(targetLevelId)] : undefined);
         const nextBlocks =
           Array.isArray(savedForLevel) && savedForLevel.length > 0
             ? cloneBlocks(savedForLevel)
             : cloneBlocks(nextDef.starterBlocks);
 
         setCurrentLevelId(targetLevelId);
+        setCurrentMissionNumber(targetMission);
         setBlocks(nextBlocks);
         setSpriteState(createInitialRuntimeState(nextDef));
         setActiveContainerId(null);
@@ -524,6 +595,7 @@ export default function App() {
           const nextProg: StudentProgress = {
             ...progress,
             lastLevel: targetLevelId,
+            lastMission: targetMission,
             updatedAt: new Date().toISOString(),
           };
           setProgress(nextProg);
@@ -540,17 +612,59 @@ export default function App() {
     [isRunning, persistProgress, progress, sessionToken]
   );
 
+  const handleSelectMission = useCallback(
+    (targetMission: 1 | 2 | 3) => {
+      if (isRunning) {
+        runIdRef.current += 1;
+        setIsRunning(false);
+        setActiveBlockId(null);
+      }
+
+      const nextDef = resolveLevelMission(currentLevelId, targetMission);
+      const missionKey = getMissionStorageKey(currentLevelId, targetMission);
+      const savedForMission =
+        progress?.blocksByLevel?.[missionKey] ??
+        (targetMission === 3 ? progress?.blocksByLevel?.[String(currentLevelId)] : undefined);
+      const nextBlocks =
+        Array.isArray(savedForMission) && savedForMission.length > 0
+          ? cloneBlocks(savedForMission)
+          : cloneBlocks(nextDef.starterBlocks);
+
+      setCurrentMissionNumber(targetMission);
+      setBlocks(nextBlocks);
+      setSpriteState(createInitialRuntimeState(nextDef));
+      setActiveContainerId(null);
+      setMissionEvaluated(false);
+      setEarnedStars(0);
+      setLogs([]);
+
+      if (progress) {
+        const nextProg: StudentProgress = {
+          ...progress,
+          lastLevel: currentLevelId,
+          lastMission: targetMission,
+          updatedAt: new Date().toISOString(),
+        };
+        setProgress(nextProg);
+        persistProgress(nextProg);
+      }
+    },
+    [currentLevelId, isRunning, persistProgress, progress]
+  );
+
   const updateBlocksAndSave = useCallback(
     (updater: (prev: BlockInstance[]) => BlockInstance[]) => {
+      const missionKey = getMissionStorageKey(currentLevelId, currentMissionNumber);
       setBlocks((prev) => {
         const next = updater(prev);
         if (progress) {
           const nextProg: StudentProgress = {
             ...progress,
             lastLevel: currentLevelId,
+            lastMission: currentMissionNumber,
             blocksByLevel: {
               ...progress.blocksByLevel,
-              [currentLevelId]: next,
+              [missionKey]: next,
             },
             updatedAt: new Date().toISOString(),
           };
@@ -560,7 +674,7 @@ export default function App() {
         return next;
       });
     },
-    [currentLevelId, persistProgress, progress]
+    [currentLevelId, currentMissionNumber, persistProgress, progress]
   );
 
   const handleAddBlockFromPalette = (type: BlockType) => {
@@ -690,27 +804,41 @@ export default function App() {
             : 1;
       setEarnedStars(stars);
       playBlockSound('menang', muted);
-      setLogs((prev) => [...prev, `Misi Level ${currentLevel.id} berhasil (${stars} bintang)!`]);
+      setLogs((prev) => [
+        ...prev,
+        `Misi ${currentMissionNumber} Level ${currentLevel.id} berhasil (${stars} bintang)!`,
+      ]);
 
       if (progress) {
-        const nextCompleted = Array.from(
-          new Set([...progress.completedLevels, currentLevel.id])
+        const prevMissionsForLvl = progress.completedMissionsByLevel?.[currentLevel.id] ?? [];
+        const nextMissionsForLvl = Array.from(
+          new Set([...prevMissionsForLvl, currentMissionNumber])
         ).sort((a, b) => a - b);
+        const allThreeMissionsDone = [1, 2, 3].every((m) => nextMissionsForLvl.includes(m));
+        const nextCompleted = allThreeMissionsDone
+          ? Array.from(new Set([...progress.completedLevels, currentLevel.id])).sort((a, b) => a - b)
+          : progress.completedLevels;
         const prevStars = progress.starsByLevel[currentLevel.id] ?? 0;
         const badgeEarned = Boolean(
-          progress.fase1BadgeEarned || currentLevel.id === 10 || nextCompleted.includes(10)
+          progress.fase1BadgeEarned || nextCompleted.includes(10)
         );
+        const missionKey = getMissionStorageKey(currentLevel.id, currentMissionNumber);
         const nextProg: StudentProgress = {
           ...progress,
           lastLevel: currentLevel.id,
+          lastMission: currentMissionNumber,
           completedLevels: nextCompleted,
+          completedMissionsByLevel: {
+            ...(progress.completedMissionsByLevel ?? {}),
+            [currentLevel.id]: nextMissionsForLvl,
+          },
           starsByLevel: {
             ...progress.starsByLevel,
             [currentLevel.id]: Math.max(prevStars, stars),
           },
           blocksByLevel: {
             ...progress.blocksByLevel,
-            [currentLevel.id]: blocks,
+            [missionKey]: blocks,
           },
           fase1BadgeEarned: badgeEarned,
           fase1BadgeEarnedAt: badgeEarned
@@ -794,9 +922,11 @@ export default function App() {
         student={student}
         isDemo={isDemo}
         currentLevelId={currentLevel.id}
+        currentMissionNumber={currentMissionNumber}
         completedCount={progress?.completedLevels.length ?? 0}
         onOpenCatalog={() => setShowCatalog(true)}
         onOpenScratchBridge={() => setShowScratchBridge(true)}
+        onOpenTutorial={() => setShowTutorial(true)}
         onOpenAuthModal={() => setStudent(null)}
         onLogout={handleLogout}
       />
@@ -834,19 +964,23 @@ export default function App() {
 
         <div className="min-h-[460px] lg:min-h-0 lg:h-full">
           <StagePanel
-            key={currentLevel.id}
+            key={`${currentLevel.id}-${currentMissionNumber}`}
             level={currentLevel}
+            currentMissionNumber={currentMissionNumber}
+            completedMissions={progress?.completedMissionsByLevel?.[currentLevel.id] ?? []}
             spriteState={spriteState}
             isRunning={isRunning}
             missionResult={missionResult}
             muted={muted}
             onToggleMute={() => setMuted((m) => !m)}
+            onSelectMission={handleSelectMission}
             onNextLevel={() => {
               if (currentLevel.id < 10) {
                 handleSelectLevel(currentLevel.id + 1);
               }
             }}
             onOpenScratchBridge={() => setShowScratchBridge(true)}
+            onOpenTutorial={() => setShowTutorial(true)}
             logs={logs}
           />
         </div>
@@ -857,6 +991,7 @@ export default function App() {
         onClose={() => setShowCatalog(false)}
         currentLevelId={currentLevel.id}
         completedLevels={progress?.completedLevels ?? []}
+        completedMissionsByLevel={progress?.completedMissionsByLevel ?? {}}
         starsByLevel={progress?.starsByLevel ?? {}}
         fase1BadgeEarned={progress?.fase1BadgeEarned}
         student={student}
@@ -870,6 +1005,20 @@ export default function App() {
         currentLevelId={currentLevel.id}
         currentBlocks={blocks}
         fase1BadgeEarned={progress?.fase1BadgeEarned}
+      />
+
+      <TutorialModal
+        open={showTutorial}
+        onClose={(markSeen) => {
+          setShowTutorial(false);
+          if (markSeen && student) {
+            try {
+              window.localStorage.setItem(`qiza_coding_tutorial_seen_${student.user_id}`, '1');
+            } catch {
+              // Ignore storage restrictions
+            }
+          }
+        }}
       />
 
       {lockedModalState.open && (

@@ -1,13 +1,15 @@
-import { BookOpen, Compass, ExternalLink, Layers, LogOut } from 'lucide-react';
+import { BookOpen, Compass, ExternalLink, HelpCircle, Layers, LogOut } from 'lucide-react';
 import type { StudentProfile } from '../types/blocks';
 
 interface HeaderBarProps {
   student: StudentProfile | null;
   isDemo: boolean;
   currentLevelId: number;
+  currentMissionNumber: number;
   completedCount: number;
   onOpenCatalog: () => void;
   onOpenScratchBridge: () => void;
+  onOpenTutorial: () => void;
   onOpenAuthModal: () => void;
   onLogout: () => void;
 }
@@ -16,9 +18,11 @@ export function HeaderBar({
   student,
   isDemo,
   currentLevelId,
+  currentMissionNumber,
   completedCount,
   onOpenCatalog,
   onOpenScratchBridge,
+  onOpenTutorial,
   onOpenAuthModal,
   onLogout,
 }: HeaderBarProps) {
@@ -40,14 +44,25 @@ export function HeaderBar({
       </div>
 
       {/* Zone 2: Clean Navigation Links & Student Identity Metadata */}
-      <nav className="hidden md:flex items-center gap-6 min-w-0">
+      <nav className="hidden md:flex items-center gap-5 min-w-0">
         <button
           type="button"
           onClick={onOpenCatalog}
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-700 hover:text-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Layers className="w-4 h-4 text-blue-600" />
-          <span>Level {currentLevelId}/10 ({completedCount} selesai)</span>
+          <span>
+            Level {currentLevelId}/10 · Misi {currentMissionNumber}/3 ({completedCount} selesai)
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenTutorial}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-700 hover:text-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <HelpCircle className="w-4 h-4 text-emerald-600" />
+          <span>Tutorial</span>
         </button>
 
         <button

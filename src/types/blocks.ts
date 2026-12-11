@@ -147,6 +147,28 @@ export interface LevelGoalConfig {
   maxBlocksForThreeStars: number;
 }
 
+export interface LevelMission {
+  missionNumber: 1 | 2 | 3;
+  title: string;
+  gridCols: number;
+  gridRows: number;
+  startPos: GridPoint;
+  startDir: Direction;
+  finishPos: GridPoint | null;
+  obstacles: GridPoint[];
+  colorTiles: ColorTile[];
+  items: StageItem[];
+  allowedCategories?: BlockCategory[];
+  allowedBlocks?: BlockType[];
+  availableBlockLabels?: string[];
+  starterBlocks: BlockInstance[];
+  hint: string;
+  goalDescription: string;
+  successCriteriaSummary: string[];
+  goals: LevelGoalConfig;
+  tutorialTip?: string;
+}
+
 export interface LevelDefinition {
   id: number;
   title: string;
@@ -157,6 +179,10 @@ export interface LevelDefinition {
   isMilestone?: boolean;
   milestoneLabel?: string;
   badgeTitle?: string;
+  activeMissionNumber?: 1 | 2 | 3;
+  activeMissionTitle?: string;
+  tutorialTip?: string;
+  missions?: LevelMission[];
   gridCols: number;
   gridRows: number;
   startPos: GridPoint;
@@ -178,9 +204,11 @@ export interface LevelDefinition {
 export interface StudentProgress {
   user_id: string;
   lastLevel: number;
+  lastMission?: number;
   completedLevels: number[];
+  completedMissionsByLevel?: Record<number, number[]>;
   starsByLevel: Record<number, number>;
-  blocksByLevel: Record<number, BlockInstance[]>;
+  blocksByLevel: Record<string, BlockInstance[]>;
   fase1BadgeEarned?: boolean;
   fase1BadgeEarnedAt?: string;
   updatedAt: string;

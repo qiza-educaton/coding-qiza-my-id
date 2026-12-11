@@ -49,9 +49,11 @@ interface SessionPayload {
 interface StoredProgress {
   user_id: string;
   lastLevel: number;
+  lastMission?: number;
   completedLevels: number[];
+  completedMissionsByLevel?: Record<number, number[]>;
   starsByLevel: Record<number, number>;
-  blocksByLevel: Record<number, unknown[]>;
+  blocksByLevel: Record<string, unknown[]>;
   fase1BadgeEarned?: boolean;
   fase1BadgeEarnedAt?: string;
   updatedAt: string;
@@ -97,13 +99,19 @@ async function ensurePgSchema(): Promise<void> {
         CREATE TABLE IF NOT EXISTS qiza_coding_progress (
           user_id TEXT PRIMARY KEY,
           last_level INTEGER NOT NULL DEFAULT 1,
+          last_mission INTEGER NOT NULL DEFAULT 1,
           completed_levels JSONB NOT NULL DEFAULT '[]'::jsonb,
+          completed_missions_by_level JSONB NOT NULL DEFAULT '{}'::jsonb,
           stars_by_level JSONB NOT NULL DEFAULT '{}'::jsonb,
           blocks_by_level JSONB NOT NULL DEFAULT '{}'::jsonb,
           fase1_badge_earned BOOLEAN NOT NULL DEFAULT FALSE,
           fase1_badge_earned_at TEXT,
           updated_at TEXT NOT NULL
         );
+        ALTER TABLE qiza_coding_progress
+          ADD COLUMN IF NOT EXISTS last_mission INTEGER NOT NULL DEFAULT 1;
+        ALTER TABLE qiza_coding_progress
+          ADD COLUMN IF NOT EXISTS completed_missions_by_level JSONB NOT NULL DEFAULT '{}'::jsonb;
       `)
       .then(() => undefined)
       .catch((err) => {
@@ -148,7 +156,9 @@ function createDefaultProgress(safeId: string): StoredProgress {
   return {
     user_id: safeId,
     lastLevel: 1,
+    lastMission: 1,
     completedLevels: [],
+    completedMissionsByLevel: {},
     starsByLevel: {},
     blocksByLevel: {},
     fase1BadgeEarned: false,
@@ -169,7 +179,12 @@ function mapPgRowToProgress(row: Record<string, unknown>, fallbackUserId: string
       typeof row.last_level === 'number' && row.last_level >= 1 && row.last_level <= 20
         ? row.last_level
         : 1,
+    lastMission:
+      typeof row.last_mission === 'number' && row.last_mission >= 1 && row.last_mission <= 3
+        ? row.last_mission
+        : 1,
     completedLevels,
+    completedMissionsByLevel: sanitizeMissionsMap(row.completed_missions_by_level),
     starsByLevel: sanitizeStarsMap(row.stars_by_level),
     blocksByLevel: sanitizeBlocksMap(row.blocks_by_level),
     fase1BadgeEarned: Boolean(row.fase1_badge_earned),
@@ -189,8 +204,8 @@ async function getStudentProgress(userId: string): Promise<StoredProgress> {
   if (pgPool) {
     await ensurePgSchema();
     const result = await pgPool.query(
-      `SELECT user_id, last_level, completed_levels, stars_by_level, blocks_by_level,
-              fase1_badge_earned, fase1_badge_earned_at, updated_at
+      `SELECT user_id, last_level, last_mission, completed_levels, completed_missions_by_level,
+              stars_by_level, blocks_by_level, fase1_badge_earned, fase1_badge_earned_at, updated_at
        FROM qiza_coding_progress
        WHERE user_id = $1`,
       [safeId]
@@ -203,7 +218,10 @@ async function getStudentProgress(userId: string): Promise<StoredProgress> {
 
   const all = readAllProgress();
   if (all[safeId]) {
-    return all[safeId];
+    return {
+      ...createDefaultProgress(safeId),
+      ...all[safeId],
+    };
   }
   return createDefaultProgress(safeId);
 }
@@ -224,7 +242,12 @@ async function saveStudentProgress(progress: StoredProgress): Promise<StoredProg
   const next: StoredProgress = {
     user_id: safeId,
     lastLevel: Number.isInteger(progress.lastLevel) && progress.lastLevel >= 1 && progress.lastLevel <= 20 ? progress.lastLevel : 1,
+    lastMission:
+      Number.isInteger(progress.lastMission) && Number(progress.lastMission) >= 1 && Number(progress.lastMission) <= 3
+        ? Number(progress.lastMission)
+        : 1,
     completedLevels,
+    completedMissionsByLevel: sanitizeMissionsMap(progress.completedMissionsByLevel),
     starsByLevel: sanitizeStarsMap(progress.starsByLevel),
     blocksByLevel: sanitizeBlocksMap(progress.blocksByLevel),
     fase1BadgeEarned: badgeEarned,
@@ -236,13 +259,15 @@ async function saveStudentProgress(progress: StoredProgress): Promise<StoredProg
     await ensurePgSchema();
     await pgPool.query(
       `INSERT INTO qiza_coding_progress (
-         user_id, last_level, completed_levels, stars_by_level, blocks_by_level,
-         fase1_badge_earned, fase1_badge_earned_at, updated_at
+         user_id, last_level, last_mission, completed_levels, completed_missions_by_level,
+         stars_by_level, blocks_by_level, fase1_badge_earned, fase1_badge_earned_at, updated_at
        )
-       VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6, $7, $8)
+       VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7::jsonb, $8, $9, $10)
        ON CONFLICT (user_id) DO UPDATE SET
          last_level = EXCLUDED.last_level,
+         last_mission = EXCLUDED.last_mission,
          completed_levels = EXCLUDED.completed_levels,
+         completed_missions_by_level = EXCLUDED.completed_missions_by_level,
          stars_by_level = EXCLUDED.stars_by_level,
          blocks_by_level = EXCLUDED.blocks_by_level,
          fase1_badge_earned = EXCLUDED.fase1_badge_earned,
@@ -251,7 +276,9 @@ async function saveStudentProgress(progress: StoredProgress): Promise<StoredProg
       [
         next.user_id,
         next.lastLevel,
+        next.lastMission ?? 1,
         JSON.stringify(next.completedLevels),
+        JSON.stringify(next.completedMissionsByLevel ?? {}),
         JSON.stringify(next.starsByLevel),
         JSON.stringify(next.blocksByLevel),
         next.fase1BadgeEarned ?? false,
@@ -268,6 +295,23 @@ async function saveStudentProgress(progress: StoredProgress): Promise<StoredProg
   return next;
 }
 
+function sanitizeMissionsMap(input: unknown): Record<number, number[]> {
+  const out: Record<number, number[]> = {};
+  if (!input || typeof input !== 'object') return out;
+  for (const [k, v] of Object.entries(input)) {
+    const lvl = Number(k);
+    if (Number.isInteger(lvl) && lvl >= 1 && lvl <= 20 && Array.isArray(v)) {
+      const cleaned = Array.from(
+        new Set(v.map((m) => Number(m)).filter((m) => Number.isInteger(m) && m >= 1 && m <= 3))
+      ).sort((a, b) => a - b);
+      if (cleaned.length > 0) {
+        out[lvl] = cleaned;
+      }
+    }
+  }
+  return out;
+}
+
 function sanitizeStarsMap(input: unknown): Record<number, number> {
   const out: Record<number, number> = {};
   if (!input || typeof input !== 'object') return out;
@@ -281,13 +325,12 @@ function sanitizeStarsMap(input: unknown): Record<number, number> {
   return out;
 }
 
-function sanitizeBlocksMap(input: unknown): Record<number, unknown[]> {
-  const out: Record<number, unknown[]> = {};
+function sanitizeBlocksMap(input: unknown): Record<string, unknown[]> {
+  const out: Record<string, unknown[]> = {};
   if (!input || typeof input !== 'object') return out;
   for (const [k, v] of Object.entries(input)) {
-    const lvl = Number(k);
-    if (Number.isInteger(lvl) && lvl >= 1 && lvl <= 20 && Array.isArray(v)) {
-      out[lvl] = v.slice(0, 80);
+    if (/^([1-9]|1[0-9]|20)(:[1-3])?$/.test(k) && Array.isArray(v)) {
+      out[k] = v.slice(0, 80);
     }
   }
   return out;
@@ -857,14 +900,19 @@ async function startServer(): Promise<void> {
     const saved = await saveStudentProgress({
       user_id: student.user_id,
       lastLevel: typeof body.lastLevel === 'number' ? body.lastLevel : existing.lastLevel,
+      lastMission: typeof body.lastMission === 'number' ? body.lastMission : existing.lastMission,
       completedLevels: Array.isArray(body.completedLevels) ? (body.completedLevels as number[]) : existing.completedLevels,
+      completedMissionsByLevel:
+        body.completedMissionsByLevel && typeof body.completedMissionsByLevel === 'object'
+          ? (body.completedMissionsByLevel as Record<number, number[]>)
+          : existing.completedMissionsByLevel,
       starsByLevel:
         body.starsByLevel && typeof body.starsByLevel === 'object'
           ? (body.starsByLevel as Record<number, number>)
           : existing.starsByLevel,
       blocksByLevel:
         body.blocksByLevel && typeof body.blocksByLevel === 'object'
-          ? (body.blocksByLevel as Record<number, unknown[]>)
+          ? (body.blocksByLevel as Record<string, unknown[]>)
           : existing.blocksByLevel,
       fase1BadgeEarned:
         typeof body.fase1BadgeEarned === 'boolean' ? body.fase1BadgeEarned : existing.fase1BadgeEarned,

@@ -64,17 +64,57 @@ function finalizeChecks(checks: MissionCheckResult[], state: RuntimeSpriteState)
   return { passed, checks, failureReason };
 }
 
-// Level 1: Urutan Langkah Robot (anti-bypass: no teleport, must move & turn to reach finish + say "Sampai!")
+// Level 1: Urutan Langkah Robot (Misi 1: maju 5 langkah, Misi 2: maju + belok, Misi 3: jalur + "Sampai!")
 const evaluateLevel1: LevelMissionEvaluator = (level, state) => {
+  const mission = level.activeMissionNumber ?? 3;
   const atFinish = checkFinish(level, state);
+  const minTrail = level.goals.minTrailSteps ?? 6;
+
+  if (mission === 1) {
+    const walked = !state.usedTeleport && state.trail.length >= minTrail;
+    return finalizeChecks(
+      [
+        {
+          id: 'l1m1_move',
+          label: 'Robot melangkah maju langkah demi langkah (5 langkah)',
+          passed: walked,
+        },
+        {
+          id: 'l1m1_finish',
+          label: `Mencapai Bendera Finish (${level.finishPos?.x}, ${level.finishPos?.y})`,
+          passed: atFinish,
+        },
+      ],
+      state
+    );
+  }
+
+  const walkedAndTurned = !state.usedTeleport && state.hadManualTurn && state.trail.length >= (level.goals.minTrailSteps ?? 5);
+  if (mission === 2) {
+    return finalizeChecks(
+      [
+        {
+          id: 'l1m2_move',
+          label: 'Menggerakkan robot maju dan berbelok (tanpa lompat koordinat)',
+          passed: walkedAndTurned,
+        },
+        {
+          id: 'l1m2_finish',
+          label: `Mencapai Bendera Finish (${level.finishPos?.x}, ${level.finishPos?.y})`,
+          passed: atFinish,
+        },
+      ],
+      state
+    );
+  }
+
   const saidSampai = state.spokenTexts.some((t) => t.toLowerCase().includes('sampai'));
-  const walkedAndTurned = !state.usedTeleport && state.hadManualTurn && state.trail.length >= 6;
   return finalizeChecks(
     [
       {
         id: 'l1_move',
         label: 'Menggerakkan robot menyusuri jalur dan berbelok (tanpa lompat koordinat)',
-        passed: walkedAndTurned,
+        passed: !state.usedTeleport && state.hadManualTurn && state.trail.length >= 6,
       },
       {
         id: 'l1_finish',
@@ -91,22 +131,29 @@ const evaluateLevel1: LevelMissionEvaluator = (level, state) => {
   );
 };
 
-// Level 2: Perulangan (Loop) Pintar (anti-bypass: loop times >= 2, no manual stacking outside loop, no teleport)
+// Level 2: Perulangan (Loop) Pintar (Misi 1: lurus loop, Misi 2: tangga 2 anak, Misi 3: tangga 3 anak)
 const evaluateLevel2: LevelMissionEvaluator = (level, state, blocks) => {
+  const mission = level.activeMissionNumber ?? 3;
   const totalStars = level.items.filter((i) => i.kind === 'star').length;
   const collectedStars = countCollectedByKind(level, state, 'star');
   const loops = findBlocksByType(blocks, 'ulangi');
-  const hasRealLoop = loops.some(
-    (l) => Number(l.params.times ?? 0) >= 2 && (l.children?.length ?? 0) >= 2
-  );
   const totalCount = countTotalBlocks(blocks);
+
+  const hasValidLoop =
+    mission === 1
+      ? loops.some((l) => Number(l.params.times ?? 0) >= 2 && (l.children?.length ?? 0) >= 1) &&
+        blocks.length <= 2 &&
+        totalCount <= 4
+      : loops.some((l) => Number(l.params.times ?? 0) >= 2 && (l.children?.length ?? 0) >= 2) &&
+        blocks.length <= 2 &&
+        totalCount <= 7;
 
   return finalizeChecks(
     [
       {
         id: 'l2_loop',
         label: 'Menggunakan blok [Ulangi >= 2 kali] secara efisien (bukan menumpuk manual)',
-        passed: !state.usedTeleport && state.usedLoop && hasRealLoop && blocks.length <= 2 && totalCount <= 7,
+        passed: !state.usedTeleport && state.usedLoop && hasValidLoop,
       },
       {
         id: 'l2_stars',
@@ -123,68 +170,78 @@ const evaluateLevel2: LevelMissionEvaluator = (level, state, blocks) => {
   );
 };
 
-// Level 3: Pola Persegi & Jejak Gerak (anti-bypass: loop >= 4, no teleport, all 3 corners visited, back to start, 4 waits)
+// Level 3: Pola Persegi & Jejak Gerak (Misi 1: 2 sisi L, Misi 2: 3 sisi U, Misi 3: 4 sisi persegi)
 const evaluateLevel3: LevelMissionEvaluator = (level, state, blocks) => {
+  const mission = level.activeMissionNumber ?? 3;
   const corners = level.items.filter((i) => i.kind === 'spotlight');
   const visitedCorners = corners.filter((c) => state.visitedSpotlights.includes(c.id)).length;
   const loops = findBlocksByType(blocks, 'ulangi');
-  const hasSquareLoop = loops.some((l) => Number(l.params.times ?? 0) >= 4);
-  const returnedToStart =
+  const requiredLoops = mission === 1 ? 2 : mission === 2 ? 3 : 4;
+  const requiredWaits = level.goals.minWaits ?? requiredLoops;
+  const minSteps = level.goals.minTrailSteps ?? requiredLoops * 3;
+  const hasLoopTimes = loops.some((l) => Number(l.params.times ?? 0) >= requiredLoops);
+
+  const pathOk =
     !state.usedTeleport &&
-    state.x === level.startPos.x &&
-    state.y === level.startPos.y &&
-    state.trail.length >= (level.goals.minTrailSteps ?? 12);
+    checkFinish(level, state) &&
+    state.trail.length >= minSteps &&
+    visitedCorners >= corners.length;
 
   return finalizeChecks(
     [
       {
         id: 'l3_loop',
-        label: 'Menggunakan blok [Ulangi 4 kali] untuk pola persegi',
-        passed: state.usedLoop && hasSquareLoop && !state.usedTeleport,
+        label: `Menggunakan blok [Ulangi ${requiredLoops} kali]`,
+        passed: state.usedLoop && hasLoopTimes && !state.usedTeleport,
       },
       {
         id: 'l3_corners',
-        label: `Melewati 3 sudut persegi & kembali ke awal (${visitedCorners}/${corners.length} sudut)`,
-        passed: visitedCorners >= corners.length && returnedToStart,
+        label:
+          mission === 3
+            ? `Melewati 3 sudut persegi & kembali ke awal (${visitedCorners}/${corners.length} sudut)`
+            : `Melewati sudut jalur & mencapai Finish (${visitedCorners}/${corners.length} sudut)`,
+        passed: pathOk,
       },
       {
         id: 'l3_wait',
-        label: `Memberi jeda [Tunggu] di tiap sudut (${state.usedWaitCount}/4)`,
-        passed: state.usedWaitCount >= (level.goals.minWaits ?? 4),
+        label: `Memberi jeda [Tunggu] di tiap sudut (${state.usedWaitCount}/${requiredWaits})`,
+        passed: state.usedWaitCount >= requiredWaits,
       },
     ],
     state
   );
 };
 
-// Level 4: Deteksi Warna & Kondisi Jika-Maka (anti-bypass: both Kuning & Merah color sensors must trigger, no teleport, must speak)
+// Level 4: Deteksi Warna & Kondisi Jika-Maka (Misi 1: Kuning, Misi 2: Kuning + Teks, Misi 3: Kuning & Merah + Teks)
 const evaluateLevel4: LevelMissionEvaluator = (level, state) => {
   const requiredColors = Array.from(new Set(level.colorTiles.map((t) => t.color)));
   const allColorsTriggered = requiredColors.every((c) => state.triggeredColorTiles.includes(c));
+  const checks: MissionCheckResult[] = [
+    {
+      id: 'l4_color',
+      label: `Mendeteksi seluruh petak warna dengan [Jika menyentuh warna ...] (${state.triggeredColorTiles.length}/${requiredColors.length})`,
+      passed: !state.usedTeleport && state.usedColorCondition && allColorsTriggered,
+    },
+  ];
 
-  return finalizeChecks(
-    [
-      {
-        id: 'l4_color',
-        label: `Mendeteksi seluruh petak warna dengan [Jika menyentuh warna ...] (${state.triggeredColorTiles.length}/${requiredColors.length})`,
-        passed: !state.usedTeleport && state.usedColorCondition && allColorsTriggered,
-      },
-      {
-        id: 'l4_say',
-        label: 'Memberi peringatan/pesan dengan [Ucapkan Teks]',
-        passed: state.spokenTexts.length > 0,
-      },
-      {
-        id: 'l4_finish',
-        label: `Mencapai Bendera Finish (${level.finishPos?.x}, ${level.finishPos?.y})`,
-        passed: checkFinish(level, state),
-      },
-    ],
-    state
-  );
+  if (level.goals.requireAnySay) {
+    checks.push({
+      id: 'l4_say',
+      label: 'Memberi peringatan/pesan dengan [Ucapkan Teks]',
+      passed: state.spokenTexts.length > 0,
+    });
+  }
+
+  checks.push({
+    id: 'l4_finish',
+    label: `Mencapai Bendera Finish (${level.finishPos?.x}, ${level.finishPos?.y})`,
+    passed: checkFinish(level, state),
+  });
+
+  return finalizeChecks(checks, state);
 };
 
-// Level 5: Menghindari Rintangan dengan Kondisi (anti-bypass: loop + if-else checking obstacle, BOTH if & else branches ran, no teleport)
+// Level 5: Menghindari Rintangan dengan Kondisi (Misi 1: 1 belokan, Misi 2: 2 belokan + 1 bintang, Misi 3: penuh + 2 bintang)
 const evaluateLevel5: LevelMissionEvaluator = (level, state, blocks) => {
   const totalStars = level.items.filter((i) => i.kind === 'star').length;
   const collectedStars = countCollectedByKind(level, state, 'star');
@@ -194,34 +251,37 @@ const evaluateLevel5: LevelMissionEvaluator = (level, state, blocks) => {
     state.triggeredIfTrueCount >= 1 &&
     state.triggeredIfFalseCount >= 1;
 
-  return finalizeChecks(
-    [
-      {
-        id: 'l5_loop',
-        label: 'Menggunakan blok [Ulangi N kali] sebagai penggerak utama',
-        passed: !state.usedTeleport && state.usedLoop && blocks.length <= 2,
-      },
-      {
-        id: 'l5_ifelse',
-        label: 'Percabangan [Jika rintangan maka ... Sebaliknya ...] aktif di kedua cabang',
-        passed: ifElseUsedWithObstacle,
-      },
-      {
-        id: 'l5_stars',
-        label: `Mengumpulkan bintang aman tanpa menabrak (${collectedStars}/${totalStars})`,
-        passed: collectedStars >= totalStars,
-      },
-      {
-        id: 'l5_finish',
-        label: `Mencapai Bendera Finish (${level.finishPos?.x}, ${level.finishPos?.y})`,
-        passed: checkFinish(level, state),
-      },
-    ],
-    state
-  );
+  const checks: MissionCheckResult[] = [
+    {
+      id: 'l5_loop',
+      label: 'Menggunakan blok [Ulangi N kali] sebagai penggerak utama',
+      passed: !state.usedTeleport && state.usedLoop && blocks.length <= 2,
+    },
+    {
+      id: 'l5_ifelse',
+      label: 'Percabangan [Jika rintangan maka ... Sebaliknya ...] aktif di kedua cabang',
+      passed: ifElseUsedWithObstacle,
+    },
+  ];
+
+  if (totalStars > 0) {
+    checks.push({
+      id: 'l5_stars',
+      label: `Mengumpulkan bintang aman tanpa menabrak (${collectedStars}/${totalStars})`,
+      passed: collectedStars >= totalStars,
+    });
+  }
+
+  checks.push({
+    id: 'l5_finish',
+    label: `Mencapai Bendera Finish (${level.finishPos?.x}, ${level.finishPos?.y})`,
+    passed: checkFinish(level, state),
+  });
+
+  return finalizeChecks(checks, state);
 };
 
-// Level 6: Mengumpulkan Koin & Variabel Skor (anti-bypass: Skor must start at 0 & increment >= 3 times, not hardcoded Set Skor ke 3)
+// Level 6: Mengumpulkan Koin & Variabel Skor (Misi 1: 2 koin lurus, Misi 2: 3 koin lurus, Misi 3: 3 koin + belok)
 const evaluateLevel6: LevelMissionEvaluator = (level, state) => {
   const coins = countCollectedByKind(level, state, 'coin');
   const skor = state.variables.skor ?? 0;
@@ -257,7 +317,7 @@ const evaluateLevel6: LevelMissionEvaluator = (level, state) => {
   );
 };
 
-// Level 7: Hitung Mundur & Variabel Timer (anti-bypass: Waktu initialized > 0 & <= 15, decremented >= 3 times with wait, finish while waktu > 0, check timer & speak after)
+// Level 7: Hitung Mundur & Variabel Timer (Misi 1: timer saja, Misi 2: 3 langkah + cek waktu, Misi 3: 4 langkah + cek waktu)
 const evaluateLevel7: LevelMissionEvaluator = (level, state) => {
   const initVal = state.initialVariableValues.waktu;
   const initWaktuValid =
@@ -267,34 +327,36 @@ const evaluateLevel7: LevelMissionEvaluator = (level, state) => {
   const targets = countCollectedByKind(level, state, 'target');
   const minTargets = level.goals.minTargets ?? 1;
 
-  return finalizeChecks(
-    [
-      {
-        id: 'l7_timer_setup',
-        label: 'Mengatur variabel Waktu awal (1–15) & hitung mundur (-1) dengan jeda [Tunggu]',
-        passed: initWaktuValid && decrementCount >= 3 && state.usedWaitCount >= 3,
-      },
-      {
-        id: 'l7_target_before_zero',
-        label: `Mengambil target & sampai Finish sebelum waktu habis (Sisa waktu: ${currentWaktu})`,
-        passed: !state.usedTeleport && targets >= minTargets && checkFinish(level, state) && currentWaktu > 0,
-      },
-      {
-        id: 'l7_timer_check',
-        label: 'Mengecek kondisi variabel Waktu dan mengucapkan status menang/gagal setelah cek',
-        passed: state.checkedTimerCondition && state.saidAfterTimerCheck,
-      },
-    ],
-    state
-  );
+  const checks: MissionCheckResult[] = [
+    {
+      id: 'l7_timer_setup',
+      label: 'Mengatur variabel Waktu awal (1–15) & hitung mundur (-1) dengan jeda [Tunggu]',
+      passed: initWaktuValid && decrementCount >= 3 && state.usedWaitCount >= 3,
+    },
+    {
+      id: 'l7_target_before_zero',
+      label: `Mengambil target & sampai Finish sebelum waktu habis (Sisa waktu: ${currentWaktu})`,
+      passed: !state.usedTeleport && targets >= minTargets && checkFinish(level, state) && currentWaktu > 0,
+    },
+  ];
+
+  if (level.goals.requireTimerCheck) {
+    checks.push({
+      id: 'l7_timer_check',
+      label: 'Mengecek kondisi variabel Waktu dan mengucapkan status menang/gagal setelah cek',
+      passed: state.checkedTimerCondition && state.saidAfterTimerCheck,
+    });
+  }
+
+  return finalizeChecks(checks, state);
 };
 
-// Level 8: Mini-Game Tangkap Target (anti-bypass: Skor starts at 0, menyentuh_target triggered >= 3 times, Skor incremented >= 3 times >= 30, 3 targets)
+// Level 8: Mini-Game Tangkap Target (Misi 1: 1 target, Misi 2: 2 target, Misi 3: 3 target)
 const evaluateLevel8: LevelMissionEvaluator = (level, state) => {
   const targets = countCollectedByKind(level, state, 'target');
   const minTargets = level.goals.minTargets ?? 3;
   const skor = state.variables.skor ?? 0;
-  const minSkor = level.goals.requireVariable?.minValue ?? 30;
+  const minSkor = level.goals.requireVariable?.minValue ?? minTargets * 10;
   const initZero =
     state.initializedVariables.includes('skor') && state.initialVariableValues.skor === 0;
   const positiveChanges = (state.changedVariables.skor ?? []).filter((d) => d > 0).length;
@@ -308,7 +370,7 @@ const evaluateLevel8: LevelMissionEvaluator = (level, state) => {
       },
       {
         id: 'l8_condition',
-        label: `Mendeteksi [Jika menyentuh target] pada setiap target (${state.triggeredTargetConditionCount}/3)`,
+        label: `Mendeteksi [Jika menyentuh target] pada setiap target (${state.triggeredTargetConditionCount}/${minTargets})`,
         passed: state.triggeredTargetConditionCount >= minTargets,
       },
       {
@@ -326,7 +388,7 @@ const evaluateLevel8: LevelMissionEvaluator = (level, state) => {
   );
 };
 
-// Level 9: Logika Gabungan (anti-bypass: Skor starts at 0 + incremented >= 3, loop, color sensor triggered, 3 coins, finish, say, no teleport)
+// Level 9: Logika Gabungan (Misi 1: Loop + koin + pesan, Misi 2: +1 sensor warna, Misi 3: penuh 3 koin & 2 warna)
 const evaluateLevel9: LevelMissionEvaluator = (level, state) => {
   const coins = countCollectedByKind(level, state, 'coin');
   const minCoins = level.goals.minCoins ?? 3;
@@ -334,17 +396,20 @@ const evaluateLevel9: LevelMissionEvaluator = (level, state) => {
   const initZero =
     state.initializedVariables.includes('skor') && state.initialVariableValues.skor === 0;
   const positiveChanges = (state.changedVariables.skor ?? []).filter((d) => d > 0).length;
+  const requiresColor = level.colorTiles.length > 0;
 
   return finalizeChecks(
     [
       {
         id: 'l9_combo',
-        label: 'Menggabungkan [Ulangi], sensor kondisi/warna aktif, dan [Set Skor ke 0]',
+        label: requiresColor
+          ? 'Menggabungkan [Ulangi], sensor kondisi/warna aktif, dan [Set Skor ke 0]'
+          : 'Menggabungkan [Ulangi], kondisi koin, dan [Set Skor ke 0]',
         passed:
           !state.usedTeleport &&
           state.usedLoop &&
-          state.usedColorCondition &&
-          state.triggeredColorCondition &&
+          state.usedCondition &&
+          (!requiresColor || (state.usedColorCondition && state.triggeredColorCondition)) &&
           initZero &&
           positiveChanges >= minCoins,
       },
@@ -368,25 +433,27 @@ const evaluateLevel9: LevelMissionEvaluator = (level, state) => {
   );
 };
 
-// Level 10: Proyek Mini Interaktif & Milestone ke Scratch (anti-bypass: Skor starts at 0 + incremented >= 3, loop, >=2 color conditions triggered, 3 coins, finish, say, no teleport)
+// Level 10: Proyek Mini Interaktif & Milestone ke Scratch (Misi 1: 1 warna/koin, Misi 2: 2 warna/koin, Misi 3: labirin akhir)
 const evaluateLevel10: LevelMissionEvaluator = (level, state) => {
+  const mission = level.activeMissionNumber ?? 3;
   const coins = countCollectedByKind(level, state, 'coin');
   const minCoins = level.goals.minCoins ?? 3;
   const skor = state.variables.skor ?? 0;
   const initZero =
     state.initializedVariables.includes('skor') && state.initialVariableValues.skor === 0;
   const positiveChanges = (state.changedVariables.skor ?? []).filter((d) => d > 0).length;
+  const minColorTriggers = mission === 1 ? 1 : 2;
 
   return finalizeChecks(
     [
       {
         id: 'l10_logic',
-        label: 'Menggunakan [Ulangi], deteksi kondisi/warna, dan [Set Skor ke 0]',
+        label: `Menggunakan [Ulangi], deteksi warna (>= ${minColorTriggers} warna), dan [Set Skor ke 0]`,
         passed:
           !state.usedTeleport &&
           state.usedLoop &&
           state.usedCondition &&
-          state.triggeredColorTiles.length >= 2 &&
+          state.triggeredColorTiles.length >= minColorTriggers &&
           initZero &&
           positiveChanges >= minCoins,
       },

@@ -1,5 +1,5 @@
 import levelsJson from './levels.json';
-import type { LevelDefinition } from '../types/blocks';
+import type { LevelDefinition, LevelMission } from '../types/blocks';
 
 export const LEVELS: LevelDefinition[] = levelsJson as LevelDefinition[];
 
@@ -33,4 +33,43 @@ export const FUTURE_ROADMAP_11_20: FutureLevelPreview[] = [
 
 export function getLevelById(id: number): LevelDefinition {
   return LEVELS.find((l) => l.id === id) ?? LEVELS[0];
+}
+
+export function getMissionByNumber(level: LevelDefinition, missionNumber: number): LevelMission | undefined {
+  return level.missions?.find((m) => m.missionNumber === missionNumber) ?? level.missions?.[0];
+}
+
+export function resolveLevelMission(levelId: number, missionNumber = 1): LevelDefinition {
+  const base = getLevelById(levelId);
+  const mission = getMissionByNumber(base, missionNumber);
+  if (!mission) {
+    return { ...base, activeMissionNumber: 1 };
+  }
+
+  return {
+    ...base,
+    activeMissionNumber: mission.missionNumber,
+    activeMissionTitle: mission.title,
+    tutorialTip: mission.tutorialTip,
+    gridCols: mission.gridCols,
+    gridRows: mission.gridRows,
+    startPos: mission.startPos,
+    startDir: mission.startDir,
+    finishPos: mission.finishPos,
+    obstacles: mission.obstacles,
+    colorTiles: mission.colorTiles,
+    items: mission.items,
+    allowedCategories: mission.allowedCategories ?? base.allowedCategories,
+    allowedBlocks: mission.allowedBlocks ?? base.allowedBlocks,
+    availableBlockLabels: mission.availableBlockLabels ?? base.availableBlockLabels,
+    starterBlocks: mission.starterBlocks,
+    hint: mission.hint,
+    goalDescription: mission.goalDescription,
+    successCriteriaSummary: mission.successCriteriaSummary,
+    goals: mission.goals,
+  };
+}
+
+export function getMissionStorageKey(levelId: number, missionNumber: number): string {
+  return `${levelId}:${missionNumber}`;
 }
