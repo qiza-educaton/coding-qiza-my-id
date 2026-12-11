@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowRight, Clock, ExternalLink, KeyRound, Lock, ShieldCheck, UserCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Clock, ExternalLink, Lock, ShieldAlert } from 'lucide-react';
 
 interface PortalAuthModalProps {
   mode: 'onboarding' | 'sso_error' | 'sso_expired' | 'level_locked';
@@ -7,8 +7,6 @@ interface PortalAuthModalProps {
   errorCode?: string;
   lockedLevel?: number;
   portalUrl?: string;
-  onDemoLogin: (preset: 'sd_pro' | 'smp_pro' | 'sd_trial') => Promise<void>;
-  onManualSsoValidate: (token: string, level: number) => Promise<void>;
   onCloseLockedModal?: () => void;
 }
 
@@ -18,33 +16,25 @@ export function PortalAuthModal({
   errorCode,
   lockedLevel,
   portalUrl = 'https://qiza.my.id',
-  onDemoLogin,
-  onManualSsoValidate,
   onCloseLockedModal,
 }: PortalAuthModalProps) {
-  const [tokenInput, setTokenInput] = useState('');
-  const [levelInput, setLevelInput] = useState(1);
-  const [busy, setBusy] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(3);
+  const [redirectPaused, setRedirectPaused] = useState(false);
 
-  const handleDemo = async (preset: 'sd_pro' | 'smp_pro' | 'sd_trial') => {
-    setBusy(true);
-    try {
-      await onDemoLogin(preset);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const isTopWindow = typeof window !== 'undefined' && window.self === window.top;
+  const shouldAutoRedirect = mode === 'onboarding' && isTopWindow && !redirectPaused;
 
-  const handleSsoSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!tokenInput.trim()) return;
-    setBusy(true);
-    try {
-      await onManualSsoValidate(tokenInput.trim(), levelInput);
-    } finally {
-      setBusy(false);
+  useEffect(() => {
+    if (!shouldAutoRedirect) return;
+    if (secondsLeft <= 0) {
+      window.location.replace(portalUrl);
+      return;
     }
-  };
+    const timer = window.setTimeout(() => {
+      setSecondsLeft((prev) => prev - 1);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [portalUrl, secondsLeft, shouldAutoRedirect]);
 
   if (mode === 'level_locked') {
     return (
@@ -65,11 +55,11 @@ export function PortalAuthModal({
           </div>
           <div className="space-y-1.5">
             <h2 id="locked-modal-title" className="font-display text-lg font-bold text-slate-900">
-              Level {lockedLevel} Terkunci — Perlu Upgrade PRO_AKTIF
+              Level {lockedLevel} Terkunci
             </h2>
             <p className="text-xs text-slate-600 leading-relaxed">
               {errorMessage ||
-                'Akun FREE_TRIAL hanya dapat mengakses Level 1–3. Tingkatkan ke paket PRO_AKTIF atau tambah kredit belajar di Portal Utama QIZA untuk membuka seluruh Level 1–10.'}
+                'Level ini memerlukan paket PRO_AKTIF di Portal Utama QIZA untuk membuka seluruh Level 1–10.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
@@ -88,7 +78,7 @@ export function PortalAuthModal({
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#1E73BE] hover:bg-blue-700"
             >
-              <span>Kembali ke Portal Utama</span>
+              <span>Buka Portal QIZA</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           </div>
@@ -101,168 +91,83 @@ export function PortalAuthModal({
 
   return (
     <div className="min-h-screen bg-[#F7F9FC] flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm w-full max-w-2xl overflow-hidden">
-        <div className="p-6 sm:p-8 border-b border-slate-200 flex items-center gap-4">
-          <div className="w-14 h-14 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm w-full max-w-md overflow-hidden">
+        <div className="p-6 border-b border-slate-200 flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
             <img
               src="/assets/aistudio/Logo-QIZA_70dd00ab.png"
               alt="Logo QIZA Education"
               referrerPolicy="no-referrer"
-              className="w-11 h-11 object-contain"
+              className="w-9 h-9 object-contain"
             />
           </div>
           <div>
-            <div className="text-xs font-semibold text-blue-700">
-              coding.qiza.my.id · Terhubung dengan portal.qiza.my.id
-            </div>
-            <h1 className="font-display text-2xl font-bold text-slate-900 mt-0.5">
-              QIZA Coding Blok Visual
+            <div className="text-xs font-semibold text-blue-700">coding.qiza.my.id</div>
+            <h1 className="font-display text-xl font-bold text-slate-900">
+              QIZA Coding Blok
             </h1>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Belajar logika pemrograman bergaya Scratch untuk siswa SD &amp; SMP
-            </p>
           </div>
         </div>
 
-        <div className="p-6 sm:p-8 space-y-6">
-          {isExpiredOrError && (
+        <div className="p-6 space-y-5">
+          {isExpiredOrError ? (
             <div className="p-4 rounded-xl bg-red-50 border border-red-200 space-y-3">
               <div className="flex items-start gap-2.5 text-xs text-red-900">
-                <Clock className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                {mode === 'sso_expired' ? (
+                  <Clock className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                ) : (
+                  <ShieldAlert className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                )}
                 <div className="space-y-1">
                   <div className="font-display font-bold text-sm text-red-900">
                     {mode === 'sso_expired'
-                      ? 'Sesi / Tiket SSO Telah Kedaluwarsa'
-                      : 'Validasi Tiket SSO Portal QIZA Gagal'}
+                      ? 'Sesi Login Sudah Berakhir'
+                      : 'Gagal Terhubung ke Portal QIZA'}
                   </div>
                   <p className="leading-relaxed">
                     {errorMessage ||
-                      'Tiket masuk Anda dari Portal QIZA sudah berakhir atau tidak berlaku. Silakan kembali ke Portal Utama QIZA untuk memulai sesi baru.'}
+                      'Silakan buka kembali aplikasi Coding Blok melalui Portal Utama QIZA.'}
                   </p>
                   {errorCode && (
                     <div className="font-mono text-[11px] text-red-700">Kode: {errorCode}</div>
                   )}
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <a
-                  href={portalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#1E73BE] hover:bg-blue-700"
-                >
-                  <span>Kembali ke Portal Utama (qiza.my.id)</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
+            </div>
+          ) : (
+            <div className="text-center space-y-2 py-2">
+              <p className="font-display text-base font-bold text-slate-900">
+                Masuk Lewat Portal QIZA
+              </p>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                {shouldAutoRedirect
+                  ? `Mengalihkan otomatis ke qiza.my.id dalam ${secondsLeft} detik...`
+                  : 'Aplikasi ini dibuka melalui akun siswa di Portal Utama QIZA.'}
+              </p>
             </div>
           )}
 
-          {/* Quick Demo Student Profiles for Immediate Exploration */}
-          <div className="space-y-3">
-            <div className="flex items-center gap-2 text-sm font-display font-bold text-slate-900">
-              <UserCheck className="w-4 h-4 text-emerald-600" />
-              <span>Masuk Cepat Mode Latihan Siswa</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleDemo('sd_pro')}
-                className="p-3.5 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 text-left transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <div className="text-xs font-bold text-blue-700">SD · PRO_AKTIF</div>
-                <div className="font-display text-sm font-bold text-slate-900 mt-1">Alya Putri</div>
-                <div className="text-[11px] text-slate-500 font-mono mt-0.5">QZ-SD-2026-105</div>
-                <div className="text-[11px] text-slate-600 mt-2 flex items-center gap-1 font-semibold">
-                  <span>Buka Level 1–10</span>
-                  <ArrowRight className="w-3 h-3" />
-                </div>
-              </button>
+          <div className="space-y-2.5">
+            <a
+              href={portalUrl}
+              target={isTopWindow ? '_self' : '_blank'}
+              rel="noopener noreferrer"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-bold text-white bg-[#1E73BE] hover:bg-blue-700 transition-colors shadow-sm"
+            >
+              <span>{isExpiredOrError ? 'Kembali ke Portal QIZA' : 'Buka Portal QIZA Sekarang'}</span>
+              <ExternalLink className="w-4 h-4" />
+            </a>
 
+            {shouldAutoRedirect && (
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => handleDemo('smp_pro')}
-                className="p-3.5 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 text-left transition-colors cursor-pointer disabled:opacity-50"
+                onClick={() => setRedirectPaused(true)}
+                className="w-full py-1.5 text-xs font-semibold text-slate-500 hover:text-slate-700 cursor-pointer"
               >
-                <div className="text-xs font-bold text-blue-700">SMP · PRO_AKTIF</div>
-                <div className="font-display text-sm font-bold text-slate-900 mt-1">Raka Pratama</div>
-                <div className="text-[11px] text-slate-500 font-mono mt-0.5">QZ-SMP-2026-208</div>
-                <div className="text-[11px] text-slate-600 mt-2 flex items-center gap-1 font-semibold">
-                  <span>Buka Level 1–10</span>
-                  <ArrowRight className="w-3 h-3" />
-                </div>
+                Tetap di halaman ini
               </button>
-
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleDemo('sd_trial')}
-                className="p-3.5 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/50 text-left transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <div className="text-xs font-bold text-amber-700">SD · FREE_TRIAL</div>
-                <div className="font-display text-sm font-bold text-slate-900 mt-1">Bima Santoso</div>
-                <div className="text-[11px] text-slate-500 font-mono mt-0.5">QZ-SD-2026-312</div>
-                <div className="text-[11px] text-slate-600 mt-2 flex items-center gap-1 font-semibold">
-                  <span>Akses Level 1–3</span>
-                  <ArrowRight className="w-3 h-3" />
-                </div>
-              </button>
-            </div>
+            )}
           </div>
-
-          {/* Direct Portal SSO Validation Form */}
-          <form onSubmit={handleSsoSubmit} className="pt-5 border-t border-slate-200 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-display font-bold text-slate-900">
-                <KeyRound className="w-4 h-4 text-[#F28C38]" />
-                <span>Masuk dengan Token SSO Portal QIZA</span>
-              </div>
-              <a
-                href={portalUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700"
-              >
-                <span>Buka qiza.my.id</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
-            <p className="text-xs text-slate-500">
-              Siswa yang datang dari Portal Utama otomatis tervalidasi lewat rute{' '}
-              <code className="font-mono bg-slate-100 px-1.5 py-0.5 rounded">/sso-callback?token=...&amp;level=1</code>.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="text"
-                value={tokenInput}
-                onChange={(e) => setTokenInput(e.target.value)}
-                placeholder="Tempel ssoToken dari portal.qiza.my.id..."
-                className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
-              />
-              <select
-                value={levelInput}
-                onChange={(e) => setLevelInput(Number(e.target.value))}
-                aria-label="Pilih Level Tujuan"
-                className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-semibold"
-              >
-                {Array.from({ length: 10 }, (_, idx) => idx + 1).map((n) => (
-                  <option key={n} value={n}>
-                    Level {n}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="submit"
-                disabled={busy || !tokenInput.trim()}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#1E73BE] hover:bg-blue-700 disabled:opacity-45 cursor-pointer whitespace-nowrap"
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>Validasi SSO</span>
-              </button>
-            </div>
-          </form>
         </div>
       </div>
     </div>

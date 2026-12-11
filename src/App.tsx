@@ -277,6 +277,7 @@ export default function App() {
   const [ssoError, setSsoError] = useState<string | undefined>(undefined);
   const [ssoErrorCode, setSsoErrorCode] = useState<string | undefined>(undefined);
   const [ssoExpired, setSsoExpired] = useState(false);
+  const [portalUrl, setPortalUrl] = useState('https://qiza.my.id');
 
   const [progress, setProgress] = useState<StudentProgress | null>(null);
   const [currentLevelId, setCurrentLevelId] = useState<number>(1);
@@ -442,6 +443,9 @@ export default function App() {
         body: JSON.stringify({ token, level: levelNumber }),
       });
       const data = await res.json().catch(() => ({}));
+      if (typeof data.portalUrl === 'string' && data.portalUrl) {
+        setPortalUrl(data.portalUrl);
+      }
       if (!res.ok || !data.ok) {
         const isExpired = res.status === 401 || data.code === 'SSO_TOKEN_EXPIRED';
         setSsoExpired(isExpired);
@@ -452,26 +456,6 @@ export default function App() {
       applyAuthenticatedState(data.student, false, data.sessionToken, data.progress, data.level);
       if (window.location.pathname === '/sso-callback') {
         window.history.replaceState({}, '', '/');
-      }
-    },
-    [applyAuthenticatedState]
-  );
-
-  const handleDemoLogin = useCallback(
-    async (preset: 'sd_pro' | 'smp_pro' | 'sd_trial') => {
-      const res = await fetch('/api/sso/demo-login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'QizaCodingClient',
-        },
-        body: JSON.stringify({ preset }),
-      });
-      const data = await res.json();
-      if (res.ok && data.ok) {
-        applyAuthenticatedState(data.student, true, data.sessionToken, data.progress, data.level);
-      } else {
-        setSsoError(data.message || 'Gagal masuk mode latihan.');
       }
     },
     [applyAuthenticatedState]
@@ -495,6 +479,9 @@ export default function App() {
 
         const res = await fetch('/api/session');
         const data = await res.json();
+        if (active && typeof data.portalUrl === 'string' && data.portalUrl) {
+          setPortalUrl(data.portalUrl);
+        }
         if (active && res.ok && data.authenticated && data.student) {
           applyAuthenticatedState(
             data.student,
@@ -505,7 +492,7 @@ export default function App() {
           );
         }
       } catch {
-        // Stay on onboarding if session fetch fails
+        // Stay on portal gate if session fetch fails
       } finally {
         if (active) setAuthLoading(false);
       }
@@ -911,8 +898,7 @@ export default function App() {
         mode={ssoExpired ? 'sso_expired' : ssoError ? 'sso_error' : 'onboarding'}
         errorMessage={ssoError}
         errorCode={ssoErrorCode}
-        onDemoLogin={handleDemoLogin}
-        onManualSsoValidate={validateSsoToken}
+        portalUrl={portalUrl}
       />
     );
   }
@@ -1058,10 +1044,8 @@ export default function App() {
           mode="level_locked"
           lockedLevel={lockedModalState.level}
           errorCode={lockedModalState.code}
-          portalUrl={lockedModalState.portalUrl}
+          portalUrl={lockedModalState.portalUrl || portalUrl}
           errorMessage={lockedModalState.message}
-          onDemoLogin={handleDemoLogin}
-          onManualSsoValidate={validateSsoToken}
           onCloseLockedModal={() => setLockedModalState({ open: false })}
         />
       )}

@@ -732,8 +732,18 @@ async function startServer(): Promise<void> {
     });
   });
 
-  // 2. Sandbox Demo Portal Launcher (explicitly marked isDemo: true, never spoofs real qiza.my.id tokens)
+  // 2. Sandbox Demo Portal Launcher (disabled by default; enable only in local dev via ALLOW_DEMO_LOGIN=true)
   app.post('/api/sso/demo-login', verifyMutationOrigin, async (req: Request, res: Response) => {
+    if (process.env.ALLOW_DEMO_LOGIN !== 'true') {
+      res.status(403).json({
+        ok: false,
+        code: 'DEMO_LOGIN_DISABLED',
+        portalUrl: QIZA_PORTAL_URL,
+        message: 'Mode latihan demo dinonaktifkan. Silakan masuk melalui Portal Utama QIZA (qiza.my.id).',
+      });
+      return;
+    }
+
     const body = (req.body ?? {}) as Record<string, unknown>;
     const preset = typeof body.preset === 'string' ? body.preset : 'sd_pro';
 
@@ -799,6 +809,7 @@ async function startServer(): Promise<void> {
       res.status(200).json({
         ok: true,
         authenticated: false,
+        portalUrl: QIZA_PORTAL_URL,
       });
       return;
     }
@@ -811,6 +822,7 @@ async function startServer(): Promise<void> {
       student: session.student,
       levelFromSso: session.levelFromSso ?? progress.lastLevel ?? 1,
       sessionToken: refreshedToken,
+      portalUrl: QIZA_PORTAL_URL,
       progress,
     });
   });
