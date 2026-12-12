@@ -775,12 +775,13 @@ async function recordUnlockedTemplateForUser(userId: string, templateId: string)
 
 async function saveStudioGameForUser(
   userId: string,
-  project: Record<string, unknown>
+  project: Record<string, unknown>,
+  resolvedGameId?: string
 ): Promise<StoredGameRecord> {
   const safeId = sanitizeUserId(userId);
   const now = new Date().toISOString();
   const existingId = typeof project.id === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(project.id) ? project.id : null;
-  const gameId = existingId || `gm_${crypto.randomBytes(6).toString('hex')}`;
+  const gameId = resolvedGameId || existingId || `gm_${crypto.randomBytes(6).toString('hex')}`;
   const title = String(project.title ?? 'Game Kreasiku').trim().slice(0, 60) || 'Game Kreasiku';
   const templateId = String(project.templateId ?? 'blank_canvas').slice(0, 40);
   const backdrop = String(project.backdrop ?? 'meadow').slice(0, 30);
@@ -1347,7 +1348,14 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    const refId = `save_${Date.now()}`;
+    const projectObj = project as Record<string, unknown>;
+    const existingGameId =
+      typeof projectObj.id === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(projectObj.id)
+        ? projectObj.id
+        : null;
+    const resolvedGameId = existingGameId || `gm_${crypto.randomBytes(6).toString('hex')}`;
+    const refId = `save_${resolvedGameId}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+
     const deduction = await deductCreditsWithPortal(
       session,
       STUDIO_CREDIT_COST,
@@ -1365,7 +1373,8 @@ async function startServer(): Promise<void> {
 
     const savedGame = await saveStudioGameForUser(
       session.student.user_id,
-      project as Record<string, unknown>
+      projectObj,
+      resolvedGameId
     );
     const updatedCredits = deduction.remainingCredits ?? Math.max(0, session.student.credits - STUDIO_CREDIT_COST);
     const updatedSession: SessionPayload = {
