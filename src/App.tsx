@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ExternalLink, Gamepad2, Lock } from 'lucide-react';
 import { BlockPalette } from './components/BlockPalette';
+import { GameStudio } from './components/GameStudio';
 import { HeaderBar } from './components/HeaderBar';
 import { LevelCatalogModal } from './components/LevelCatalogModal';
 import { PortalAuthModal } from './components/PortalAuthModal';
@@ -297,6 +299,7 @@ export default function App() {
   const [missionEvaluated, setMissionEvaluated] = useState(false);
   const [earnedStars, setEarnedStars] = useState(0);
 
+  const [activeMode, setActiveMode] = useState<'missions' | 'studio'>('missions');
   const [showCatalog, setShowCatalog] = useState(false);
   const [showScratchBridge, setShowScratchBridge] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
@@ -911,10 +914,17 @@ export default function App() {
       <HeaderBar
         student={student}
         isDemo={isDemo}
+        activeMode={activeMode}
         currentLevelId={currentLevel.id}
         currentMissionNumber={currentMissionNumber}
         completedCount={progress?.completedLevels.length ?? 0}
         portalUrl={portalUrl}
+        onChangeMode={(mode) => {
+          if (isRunning) {
+            handleStop();
+          }
+          setActiveMode(mode);
+        }}
         onOpenCatalog={() => setShowCatalog(true)}
         onOpenScratchBridge={() => setShowScratchBridge(true)}
         onOpenTutorial={() => {
@@ -925,46 +935,11 @@ export default function App() {
         onOpenAuthModal={() => setStudent(null)}
       />
 
-      {/* 3-Panel Scratch Workspace */}
-      <main className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[310px_minmax(0,1fr)_390px] xl:grid-cols-[340px_minmax(0,1fr)_430px] overflow-y-auto lg:overflow-hidden">
-        <div className="min-h-[340px] lg:min-h-0 lg:h-full">
-          <BlockPalette
-            level={currentLevel}
-            activeContainerId={activeContainerId}
-            onAddBlock={handleAddBlockFromPalette}
-          />
-        </div>
-
-        <div className="min-h-[400px] lg:min-h-0 lg:h-full">
-          <WorkspaceArea
-            level={currentLevel}
-            blocks={blocks}
-            isRunning={isRunning}
-            activeBlockId={activeBlockId}
-            activeContainerId={activeContainerId}
-            onSetActiveContainerId={setActiveContainerId}
-            onRun={handleRun}
-            onStop={handleStop}
-            onResetStage={handleResetStage}
-            onRestoreStarter={handleRestoreStarter}
-            onClearBlocks={handleClearBlocks}
-            onUpdateParam={handleUpdateParam}
-            onDeleteBlock={handleDeleteBlock}
-            onMoveBlock={handleMoveBlock}
-            onDropNewBlock={handleDropNewBlock}
-            onDropExistingBlock={handleDropExistingBlock}
-          />
-        </div>
-
-        <div className="min-h-[460px] lg:min-h-0 lg:h-full">
-          <StagePanel
-            key={`${currentLevel.id}-${currentMissionNumber}`}
-            level={currentLevel}
-            currentMissionNumber={currentMissionNumber}
-            completedMissions={progress?.completedMissionsByLevel?.[currentLevel.id] ?? []}
-            spriteState={spriteState}
-            isRunning={isRunning}
-            missionResult={missionResult}
+      {activeMode === 'studio' ? (
+        student.plan === 'PRO_AKTIF' ? (
+          <GameStudio
+            studentCredits={student.credits}
+            portalUrl={portalUrl}
             muted={muted}
             onToggleMute={() => {
               const nextMuted = !muted;
@@ -974,22 +949,119 @@ export default function App() {
                 playBlockSound('klik', false);
               }
             }}
-            onSelectMission={handleSelectMission}
-            onNextLevel={() => {
-              if (currentLevel.id < 10) {
-                handleSelectLevel(currentLevel.id + 1);
+            sessionToken={sessionToken}
+            onCreditsUpdated={(newCredits, nextToken) => {
+              setStudent((prev) => (prev ? { ...prev, credits: newCredits } : prev));
+              if (nextToken) {
+                setSessionToken(nextToken);
               }
             }}
-            onOpenScratchBridge={() => setShowScratchBridge(true)}
-            onOpenTutorial={() => {
-              unlockAudioContext();
-              playBlockSound('tutorial', muted);
-              setShowTutorial(true);
-            }}
-            logs={logs}
           />
-        </div>
-      </main>
+        ) : (
+          <div className="flex-1 flex items-center justify-center p-6">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm w-full max-w-md p-6 text-center space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto relative">
+                <Gamepad2 className="w-7 h-7 text-amber-600" />
+                <span className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-amber-500 text-white flex items-center justify-center">
+                  <Lock className="w-3.5 h-3.5" />
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  Studio Game Khusus QIZA PRO
+                </h2>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Akun <strong>FREE_TRIAL</strong> dapat memainkan Misi Level 1–3 secara gratis. Upgrade sekali ke <strong>QIZA PRO</strong> di Portal QIZA untuk membuka Level 1–10 dan Studio Pembuat Game!
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveMode('missions')}
+                  className="px-4 py-2 rounded-lg text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                >
+                  Kembali ke Misi Level 1–3
+                </button>
+                <a
+                  href={portalUrl}
+                  target={typeof window !== 'undefined' && window.self !== window.top ? '_blank' : undefined}
+                  rel={typeof window !== 'undefined' && window.self !== window.top ? 'noopener noreferrer' : undefined}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#1E73BE] hover:bg-blue-700"
+                >
+                  <span>Upgrade ke QIZA PRO</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            </div>
+          </div>
+        )
+      ) : (
+        /* 3-Panel Scratch Mission Workspace */
+        <main className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[310px_minmax(0,1fr)_390px] xl:grid-cols-[340px_minmax(0,1fr)_430px] overflow-y-auto lg:overflow-hidden">
+          <div className="min-h-[340px] lg:min-h-0 lg:h-full">
+            <BlockPalette
+              level={currentLevel}
+              activeContainerId={activeContainerId}
+              onAddBlock={handleAddBlockFromPalette}
+            />
+          </div>
+
+          <div className="min-h-[400px] lg:min-h-0 lg:h-full">
+            <WorkspaceArea
+              level={currentLevel}
+              blocks={blocks}
+              isRunning={isRunning}
+              activeBlockId={activeBlockId}
+              activeContainerId={activeContainerId}
+              onSetActiveContainerId={setActiveContainerId}
+              onRun={handleRun}
+              onStop={handleStop}
+              onResetStage={handleResetStage}
+              onRestoreStarter={handleRestoreStarter}
+              onClearBlocks={handleClearBlocks}
+              onUpdateParam={handleUpdateParam}
+              onDeleteBlock={handleDeleteBlock}
+              onMoveBlock={handleMoveBlock}
+              onDropNewBlock={handleDropNewBlock}
+              onDropExistingBlock={handleDropExistingBlock}
+            />
+          </div>
+
+          <div className="min-h-[460px] lg:min-h-0 lg:h-full">
+            <StagePanel
+              key={`${currentLevel.id}-${currentMissionNumber}`}
+              level={currentLevel}
+              currentMissionNumber={currentMissionNumber}
+              completedMissions={progress?.completedMissionsByLevel?.[currentLevel.id] ?? []}
+              spriteState={spriteState}
+              isRunning={isRunning}
+              missionResult={missionResult}
+              muted={muted}
+              onToggleMute={() => {
+                const nextMuted = !muted;
+                setMuted(nextMuted);
+                if (!nextMuted) {
+                  unlockAudioContext();
+                  playBlockSound('klik', false);
+                }
+              }}
+              onSelectMission={handleSelectMission}
+              onNextLevel={() => {
+                if (currentLevel.id < 10) {
+                  handleSelectLevel(currentLevel.id + 1);
+                }
+              }}
+              onOpenScratchBridge={() => setShowScratchBridge(true)}
+              onOpenTutorial={() => {
+                unlockAudioContext();
+                playBlockSound('tutorial', muted);
+                setShowTutorial(true);
+              }}
+              logs={logs}
+            />
+          </div>
+        </main>
+      )}
 
       <LevelCatalogModal
         open={showCatalog}

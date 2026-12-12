@@ -13,11 +13,14 @@ const PORT = Number(process.env.PORT) || 3000;
 const QIZA_PORTAL_URL = (process.env.QIZA_PORTAL_URL || 'https://qiza.my.id').replace(/\/$/, '');
 const QIZA_PORTAL_VALIDATE_URL = `${QIZA_PORTAL_URL}/api/sso/validate`;
 const QIZA_PORTAL_PROGRESS_URL = `${QIZA_PORTAL_URL}/api/sso/progress`;
+const QIZA_PORTAL_DEDUCT_CREDITS_URL = `${QIZA_PORTAL_URL}/api/credits/deduct`;
 const SSO_ISS = 'portal.qiza.my.id';
 const SSO_AUD = 'coding.qiza.my.id';
 const APP_SLUG = 'coding-blok';
 const SESSION_COOKIE_NAME = 'qiza_coding_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
+const STUDIO_CREDIT_COST = 10;
+const PREMIUM_TEMPLATE_IDS = new Set(['space_shooter', 'sky_jumper']);
 
 const SESSION_SECRET =
   process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
@@ -112,6 +115,23 @@ async function ensurePgSchema(): Promise<void> {
           ADD COLUMN IF NOT EXISTS last_mission INTEGER NOT NULL DEFAULT 1;
         ALTER TABLE qiza_coding_progress
           ADD COLUMN IF NOT EXISTS completed_missions_by_level JSONB NOT NULL DEFAULT '{}'::jsonb;
+        CREATE TABLE IF NOT EXISTS qiza_coding_games (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          template_id TEXT NOT NULL,
+          backdrop TEXT NOT NULL,
+          sprite_count INTEGER NOT NULL DEFAULT 1,
+          project_json JSONB NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_qiza_coding_games_user_id ON qiza_coding_games (user_id);
+        CREATE TABLE IF NOT EXISTS qiza_coding_unlocked_templates (
+          user_id TEXT NOT NULL,
+          template_id TEXT NOT NULL,
+          unlocked_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, template_id)
+        );
       `)
       .then(() => undefined)
       .catch((err) => {
@@ -636,6 +656,288 @@ async function syncProgressToPortal(ssoToken: string, completedLevels: number[])
   }
 }
 
+interface StoredGameRecord {
+  id: string;
+  user_id: string;
+  title: string;
+  templateId: string;
+  backdrop: string;
+  spriteCount: number;
+  updatedAt: string;
+  project: Record<string, unknown>;
+}
+
+interface StudioFileStore {
+  games: Record<string, StoredGameRecord[]>;
+  unlockedTemplates: Record<string, string[]>;
+}
+
+function ensureSafeStudioFilePath(): string {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  const resolved = path.resolve(DATA_DIR, 'studio.json');
+  if (!resolved.startsWith(DATA_DIR + path.sep)) {
+    throw new Error('Invalid studio storage path');
+  }
+  return resolved;
+}
+
+function readStudioFileStore(): StudioFileStore {
+  try {
+    const filePath = ensureSafeStudioFilePath();
+    if (!fs.existsSync(filePath)) {
+      return { games: {}, unlockedTemplates: {} };
+    }
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<StudioFileStore>;
+    return {
+      games: parsed.games && typeof parsed.games === 'object' ? parsed.games : {},
+      unlockedTemplates:
+        parsed.unlockedTemplates && typeof parsed.unlockedTemplates === 'object'
+          ? parsed.unlockedTemplates
+          : {},
+    };
+  } catch {
+    return { games: {}, unlockedTemplates: {} };
+  }
+}
+
+function writeStudioFileStore(store: StudioFileStore): void {
+  const filePath = ensureSafeStudioFilePath();
+  fs.writeFileSync(filePath, JSON.stringify(store, null, 2), 'utf8');
+}
+
+async function getStudioLibraryForUser(userId: string): Promise<{
+  unlockedTemplates: string[];
+  savedGames: StoredGameRecord[];
+}> {
+  const safeId = sanitizeUserId(userId);
+  if (pgPool) {
+    await ensurePgSchema();
+    const [tplRes, gamesRes] = await Promise.all([
+      pgPool.query(
+        `SELECT template_id FROM qiza_coding_unlocked_templates WHERE user_id = $1 ORDER BY unlocked_at DESC`,
+        [safeId]
+      ),
+      pgPool.query(
+        `SELECT id, user_id, title, template_id, backdrop, sprite_count, project_json, updated_at
+         FROM qiza_coding_games
+         WHERE user_id = $1
+         ORDER BY updated_at DESC`,
+        [safeId]
+      ),
+    ]);
+    return {
+      unlockedTemplates: tplRes.rows.map((r) => String(r.template_id)),
+      savedGames: gamesRes.rows.map((r) => ({
+        id: String(r.id),
+        user_id: String(r.user_id),
+        title: String(r.title),
+        templateId: String(r.template_id),
+        backdrop: String(r.backdrop),
+        spriteCount: Number(r.sprite_count ?? 1),
+        updatedAt: String(r.updated_at),
+        project: (r.project_json && typeof r.project_json === 'object' ? r.project_json : {}) as Record<string, unknown>,
+      })),
+    };
+  }
+
+  const store = readStudioFileStore();
+  return {
+    unlockedTemplates: store.unlockedTemplates[safeId] ?? [],
+    savedGames: store.games[safeId] ?? [],
+  };
+}
+
+async function recordUnlockedTemplateForUser(userId: string, templateId: string): Promise<string[]> {
+  const safeId = sanitizeUserId(userId);
+  const now = new Date().toISOString();
+  if (pgPool) {
+    await ensurePgSchema();
+    await pgPool.query(
+      `INSERT INTO qiza_coding_unlocked_templates (user_id, template_id, unlocked_at)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (user_id, template_id) DO NOTHING`,
+      [safeId, templateId, now]
+    );
+    const lib = await getStudioLibraryForUser(safeId);
+    return lib.unlockedTemplates;
+  }
+
+  const store = readStudioFileStore();
+  const current = store.unlockedTemplates[safeId] ?? [];
+  if (!current.includes(templateId)) {
+    store.unlockedTemplates[safeId] = [...current, templateId];
+    writeStudioFileStore(store);
+  }
+  return store.unlockedTemplates[safeId];
+}
+
+async function saveStudioGameForUser(
+  userId: string,
+  project: Record<string, unknown>
+): Promise<StoredGameRecord> {
+  const safeId = sanitizeUserId(userId);
+  const now = new Date().toISOString();
+  const existingId = typeof project.id === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(project.id) ? project.id : null;
+  const gameId = existingId || `gm_${crypto.randomBytes(6).toString('hex')}`;
+  const title = String(project.title ?? 'Game Kreasiku').trim().slice(0, 60) || 'Game Kreasiku';
+  const templateId = String(project.templateId ?? 'blank_canvas').slice(0, 40);
+  const backdrop = String(project.backdrop ?? 'meadow').slice(0, 30);
+  const sprites = Array.isArray(project.sprites) ? project.sprites : [];
+  const cleanProject = {
+    ...project,
+    id: gameId,
+    title,
+    updatedAt: now,
+  };
+
+  const record: StoredGameRecord = {
+    id: gameId,
+    user_id: safeId,
+    title,
+    templateId,
+    backdrop,
+    spriteCount: sprites.length || 1,
+    updatedAt: now,
+    project: cleanProject,
+  };
+
+  if (pgPool) {
+    await ensurePgSchema();
+    await pgPool.query(
+      `INSERT INTO qiza_coding_games (
+         id, user_id, title, template_id, backdrop, sprite_count, project_json, updated_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
+       ON CONFLICT (id) DO UPDATE SET
+         title = EXCLUDED.title,
+         template_id = EXCLUDED.template_id,
+         backdrop = EXCLUDED.backdrop,
+         sprite_count = EXCLUDED.sprite_count,
+         project_json = EXCLUDED.project_json,
+         updated_at = EXCLUDED.updated_at
+       WHERE qiza_coding_games.user_id = EXCLUDED.user_id`,
+      [
+        record.id,
+        record.user_id,
+        record.title,
+        record.templateId,
+        record.backdrop,
+        record.spriteCount,
+        JSON.stringify(record.project),
+        record.updatedAt,
+      ]
+    );
+    return record;
+  }
+
+  const store = readStudioFileStore();
+  const prev = store.games[safeId] ?? [];
+  store.games[safeId] = [record, ...prev.filter((g) => g.id !== record.id)];
+  writeStudioFileStore(store);
+  return record;
+}
+
+interface CreditDeductOutcome {
+  ok: boolean;
+  statusCode: number;
+  remainingCredits?: number;
+  code?: string;
+  message?: string;
+}
+
+async function deductCreditsWithPortal(
+  session: SessionPayload,
+  amount: number,
+  reason: string,
+  referenceId: string
+): Promise<CreditDeductOutcome> {
+  if (session.student.credits < amount) {
+    return {
+      ok: false,
+      statusCode: 402,
+      code: 'INSUFFICIENT_CREDITS',
+      message: `Saldo kredit tidak mencukupi (tersedia ${session.student.credits}, dibutuhkan ${amount} kredit).`,
+    };
+  }
+
+  // Local demo sandbox mode (only when ALLOW_DEMO_LOGIN=true)
+  if (session.isDemo || !session.ssoToken) {
+    if (process.env.ALLOW_DEMO_LOGIN !== 'true') {
+      return {
+        ok: false,
+        statusCode: 401,
+        code: 'SSO_REQUIRED',
+        message: 'Diperlukan sesi SSO Portal QIZA yang valid untuk menggunakan kredit.',
+      };
+    }
+    return {
+      ok: true,
+      statusCode: 200,
+      remainingCredits: Math.max(0, session.student.credits - amount),
+    };
+  }
+
+  try {
+    const response = await fetch(QIZA_PORTAL_DEDUCT_CREDITS_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${session.ssoToken}`,
+      },
+      body: JSON.stringify({
+        ssoToken: session.ssoToken,
+        user_id: session.student.user_id,
+        app_slug: APP_SLUG,
+        amount,
+        reason,
+        reference_id: referenceId,
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+
+    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!response.ok || data.ok === false || data.allowed === false) {
+      const code = String(data.code || (response.status === 402 ? 'INSUFFICIENT_CREDITS' : 'CREDIT_DEDUCT_FAILED'));
+      const defaultMsg =
+        response.status === 404
+          ? 'Endpoint potong kredit (/api/credits/deduct) di Portal QIZA belum aktif.'
+          : response.status === 402
+            ? 'Saldo kredit Anda di Portal QIZA tidak mencukupi.'
+            : 'Gagal memotong kredit di Portal QIZA.';
+      return {
+        ok: false,
+        statusCode: response.status >= 400 ? response.status : 400,
+        code,
+        message: (typeof data.message === 'string' && data.message) || defaultMsg,
+      };
+    }
+
+    const rawRemaining =
+      data.remainingCredits ?? data.credits ?? (data.student as Record<string, unknown> | undefined)?.credits;
+    const remainingCredits =
+      typeof rawRemaining === 'number' && Number.isFinite(rawRemaining)
+        ? Math.max(0, Math.floor(rawRemaining))
+        : Math.max(0, session.student.credits - amount);
+
+    return {
+      ok: true,
+      statusCode: 200,
+      remainingCredits,
+    };
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : 'Koneksi ke Portal QIZA gagal';
+    return {
+      ok: false,
+      statusCode: 502,
+      code: 'PORTAL_UNREACHABLE',
+      message: `Tidak dapat menghubungi Portal QIZA untuk memotong kredit: ${errMsg}`,
+    };
+  }
+}
+
 async function startServer(): Promise<void> {
   const app = express();
   app.set('trust proxy', true);
@@ -940,7 +1242,148 @@ async function startServer(): Promise<void> {
     res.json({ ok: true, progress: saved });
   });
 
-  // 6. Logout
+  // 6. Studio Game Library, Premium Template Unlock (10 Credits), & Save Game (10 Credits)
+  app.get('/api/studio/library', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const session = req.qizaSession!;
+    if (session.student.plan !== 'PRO_AKTIF') {
+      res.status(403).json({
+        ok: false,
+        code: 'PRO_REQUIRED',
+        message: 'Studio Game hanya tersedia untuk akun QIZA PRO.',
+      });
+      return;
+    }
+    const lib = await getStudioLibraryForUser(session.student.user_id);
+    res.json({
+      ok: true,
+      unlockedTemplates: lib.unlockedTemplates,
+      savedGames: lib.savedGames,
+      credits: session.student.credits,
+    });
+  });
+
+  app.post('/api/studio/unlock-template', verifyMutationOrigin, requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const session = req.qizaSession!;
+    if (session.student.plan !== 'PRO_AKTIF') {
+      res.status(403).json({
+        ok: false,
+        code: 'PRO_REQUIRED',
+        message: 'Studio Game khusus untuk akun QIZA PRO.',
+      });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const templateId = typeof body.templateId === 'string' ? body.templateId.trim() : '';
+    if (!PREMIUM_TEMPLATE_IDS.has(templateId)) {
+      res.status(400).json({
+        ok: false,
+        message: 'Template spesial tidak ditemukan.',
+      });
+      return;
+    }
+
+    const currentLib = await getStudioLibraryForUser(session.student.user_id);
+    if (currentLib.unlockedTemplates.includes(templateId)) {
+      res.json({
+        ok: true,
+        alreadyUnlocked: true,
+        remainingCredits: session.student.credits,
+        unlockedTemplates: currentLib.unlockedTemplates,
+      });
+      return;
+    }
+
+    const deduction = await deductCreditsWithPortal(
+      session,
+      STUDIO_CREDIT_COST,
+      'unlock_game_template',
+      `tpl_${templateId}`
+    );
+    if (!deduction.ok) {
+      res.status(deduction.statusCode).json({
+        ok: false,
+        code: deduction.code,
+        message: deduction.message,
+      });
+      return;
+    }
+
+    const unlockedTemplates = await recordUnlockedTemplateForUser(session.student.user_id, templateId);
+    const updatedCredits = deduction.remainingCredits ?? Math.max(0, session.student.credits - STUDIO_CREDIT_COST);
+    const updatedSession: SessionPayload = {
+      ...session,
+      student: { ...session.student, credits: updatedCredits },
+    };
+    const signedToken = signSession(updatedSession);
+    setSessionCookie(res, signedToken);
+
+    res.json({
+      ok: true,
+      remainingCredits: updatedCredits,
+      unlockedTemplates,
+      sessionToken: signedToken,
+    });
+  });
+
+  app.post('/api/studio/games/save', verifyMutationOrigin, requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const session = req.qizaSession!;
+    if (session.student.plan !== 'PRO_AKTIF') {
+      res.status(403).json({
+        ok: false,
+        code: 'PRO_REQUIRED',
+        message: 'Menyimpan game di Studio Game khusus untuk akun QIZA PRO.',
+      });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const project = body.project;
+    if (!project || typeof project !== 'object' || Array.isArray(project)) {
+      res.status(400).json({
+        ok: false,
+        message: 'Data proyek game tidak valid.',
+      });
+      return;
+    }
+
+    const refId = `save_${Date.now()}`;
+    const deduction = await deductCreditsWithPortal(
+      session,
+      STUDIO_CREDIT_COST,
+      'save_game_project',
+      refId
+    );
+    if (!deduction.ok) {
+      res.status(deduction.statusCode).json({
+        ok: false,
+        code: deduction.code,
+        message: deduction.message,
+      });
+      return;
+    }
+
+    const savedGame = await saveStudioGameForUser(
+      session.student.user_id,
+      project as Record<string, unknown>
+    );
+    const updatedCredits = deduction.remainingCredits ?? Math.max(0, session.student.credits - STUDIO_CREDIT_COST);
+    const updatedSession: SessionPayload = {
+      ...session,
+      student: { ...session.student, credits: updatedCredits },
+    };
+    const signedToken = signSession(updatedSession);
+    setSessionCookie(res, signedToken);
+
+    res.json({
+      ok: true,
+      remainingCredits: updatedCredits,
+      savedGame,
+      sessionToken: signedToken,
+    });
+  });
+
+  // 7. Logout
   app.post('/api/logout', verifyMutationOrigin, (_req: Request, res: Response) => {
     res.clearCookie(SESSION_COOKIE_NAME, {
       httpOnly: true,
